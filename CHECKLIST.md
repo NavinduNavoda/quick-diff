@@ -75,3 +75,42 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] Panic hook and SIGINT/SIGTERM/SIGHUP restore the terminal (alt screen, cursor, raw mode, mouse) [m1]
 - [x] `Ctrl+Z` outside edit mode suspends via SIGTSTP and redraws on resume [m1]
 - [x] First frame doesn't wait for git status (index-only tree first, full scan in the background) [m1]
+
+## §6.3 Narrow / tiny
+- [x] Narrow (<90): tree hidden by default; `t` / `▤` opens it as a full-height overlay from the left with a `│` divider [m2]
+- [x] Opening a file closes the overlay [m2]
+- [x] Narrow: branch hidden, split unavailable (unified forced), `[s]` toggle hidden [m2]
+- [x] Tree rows stay 1 row high [m2]
+- [x] Tiny (<58): diff title shows only the file name; old line-number column hidden [m2]
+
+## §6.4 Tree (milestone 2)
+- [x] `tree_guides = false` uses 2 spaces per level [m2]
+- [x] Filter `f`: all ↔ changed only (hides unchanged files and dirs); clicking the label toggles it [m2]
+- [x] Switching to changed only with an unchanged file selected selects the first changed file [m2]
+
+## §6.5–§6.6 Views
+- [x] `hunks` context: 3 lines of context, `@@ -a,b +c,d @@ <section>` header in accent_300 on accent_900, 1 blank row between hunks [m2]
+- [x] Hunk section = nearest preceding func/type/impl line, trimmed (imports/statements excluded) [m2]
+- [x] Directory selected: dim `changed under this folder` / `nothing changed under this folder`, then `<letter>  <rel path>  +N  −N` rows with 5-column right-aligned counts [m2]
+- [x] Directory rows are clickable and `Enter` opens them (↑/↓ move the highlighted row) [m2]
+- [x] Split: two equal halves with a `│` divider; old side left (number, sign, code), new side right [m2]
+- [x] Split: `−` runs paired with following `+` runs; shorter side padded with empty_bg; context on both sides [m2]
+- [x] Split only for changed, non-directory files in a non-narrow layout [m2]
+- [x] `s` and clicking `[s]` toggle unified ↔ split [m2]
+
+## §8 Mouse
+- [x] Tree: click selects; clicking a directory toggles it; wheel scrolls [m2]
+- [x] Diff: wheel scrolls; Shift+wheel (and horizontal wheel) scrolls sideways [m2]
+- [x] Buttons `◧`/`▤`, `▲`, `▼`, `[f]`, `[s]` are clickable [m2]
+- [x] Dragging the `│` divider resizes the tree between 24 columns and 60% of the width; width persists in the state file [m2]
+
+## §9 Keys (milestone 2)
+- [x] `Alt+←` opens the tree if hidden (overlay in narrow layouts) [m2]
+- [x] `f`, `s`, `n`/`N` (wrapping), `?` help overlay listing every binding [m2]
+- [x] `]`/`[` and `▼`/`▲`: scroll so the next hunk starts at the top of the view [m2]
+- [x] After the last hunk, go to the next changed file shown from the top (and backwards for `[`/`▲`) [m2]
+- [x] Never page-scroll through a long file to reach the next change (300-line, 2-hunk e2e test) [m2]
+- [x] With a directory selected, `]`/`[` move between changed files [m2]
+
+## §12 State
+- [x] `$XDG_STATE_HOME/quickdiff/state.toml` stores the tree width and the last filter and view [m2]

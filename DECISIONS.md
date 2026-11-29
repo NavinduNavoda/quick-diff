@@ -20,3 +20,13 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Status of a dirty file in the tree:** the letter is followed by `●` (`M●`).
 - **Tree width:** the default is 34 and dragging clamps to [24, 60% of the width], per §8. §6.2's "minimum 30" is read as a recommendation, since §8 states the drag range explicitly.
 - **`dead_code` allowed crate-wide** while later milestones' modules are still unwired. Removed in milestone 8.
+
+## Milestone 2
+- **`[` / `▲` before a file's first hunk** goes to the previous changed file *at its last hunk*, the mirror image of `]`. (§9.3 only says "backwards".)
+- **Next-change navigation may scroll past the normal end** so that a hunk near the end of a file can still sit at the top of the view. Regular scrolling (`j`, `End`, wheel) stops at the usual end.
+- **In `full` context, a hunk "starts"** at its first context line (3 above the first change), the same row where its `@@` header would be in `hunks` mode.
+- **`]`/`[` wrap around** at the last/first changed file, like `n`/`N`.
+- **Precedence of the startup view and filter:** CLI flag > state file (last used) > config default. The tree width comes from the state file, falling back to `tree_width` in the config.
+- **Directory view:** the diff title shows the directory path and its changed-file totals. `↑`/`↓` move a highlighted entry when the diff pane is focused, and `Enter` opens it (selects it in the tree and focuses the diff).
+- **Help overlay** is scrollable (`j`/`k`, `PgUp`/`PgDn`) and closes on `Esc`, `?`, `q` or `Enter`. It stays above the bottom bar.
+- **Dependencies are optimized in the dev profile** (`[profile.dev.package."*"] opt-level = 3`). Unoptimized syntect/fancy-regex took ~2 s to compile the Markdown grammar on first use, which made the debug build (used by the e2e suite) stall.
