@@ -456,3 +456,14 @@ export function longFile(changed: boolean): string {
   }
   return lines.join('\n') + '\n'
 }
+
+/** Left (tree) and right (diff) halves of the screen, split at `divider`. */
+export function treePane(text: string, divider = 34): string[] {
+  return text.split('\n').map((l) => [...l].slice(0, divider).join(''))
+}
+export function diffPane(text: string, divider = 34): string[] {
+  return text.split('\n').map((l) => [...l].slice(divider + 1).join(''))
+}
+export function treeRow(text: string, name: string, divider = 34): string {
+  return treePane(text, divider).find((l) => l.includes(name)) ?? ''
+}
