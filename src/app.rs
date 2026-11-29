@@ -1,0 +1,1075 @@
+//! App state, the `Msg` enum and `update()` (an Elm-style loop).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
+use git2::Oid;
+use ratatui::layout::Rect;
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::config::{Config, ContextMode, Filter, State, ViewMode};
+use crate::diff::compute::{self, split_lines};
+use crate::diff::model::{DiffOp, FileDiff, OpKind};
+use crate::diff::split;
+use crate::editor::buffer::Buffer;
+use crate::filetree::{FileTree, NodeId};
+use crate::git::repo::{GitRepo, HeadEntry};
+use crate::git::status::{self, FileInfo, ScanResult, Status};
+use crate::syntax::{LineCache, Syntax};
+use crate::theme::Theme;
+use crate::ui::layout::Layout;
+
+/// Messages that drive `update()`.
+#[derive(Debug)]
+pub enum Msg {
+    Key(KeyEvent),
+    Mouse(MouseEvent),
+    Paste(String),
+    Resize(u16, u16),
+    FsChanged(Vec<PathBuf>),
+    ScanDone(Box<Result<ScanResult, String>>),
+    Tick,
+    DebouncedDiff(String),
+    /// SIGINT/SIGTERM/SIGHUP: quit now.
+    Quit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    Tree,
+    Diff,
+}
+
+/// Startup options from the CLI (each overrides config and state).
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    pub view: Option<ViewMode>,
+    pub context: Option<ContextMode>,
+    pub filter: Option<Filter>,
+    pub no_watch: bool,
+    pub no_lsp: bool,
+    pub preselect: Option<String>,
+    /// Run the initial scan inline (tests).
+    pub sync_scan: bool,
+}
+
+/// HEAD content of one path, with its line index and highlight cache.
+pub struct HeadData {
+    pub text: Arc<str>,
+    pub starts: Vec<usize>,
+    pub hl: LineCache,
+}
+
+impl HeadData {
+    fn new(path: &str, text: String) -> HeadData {
+        let mut starts = vec![0];
+        for (i, b) in text.bytes().enumerate() {
+            if b == b'\n' && i + 1 < text.len() {
+                starts.push(i + 1);
+            }
+        }
+        if text.is_empty() {
+            starts.clear();
+        }
+        let hl = LineCache::new(Syntax::get().for_path(path), starts.len());
+        HeadData {
+            text: Arc::from(text),
+            starts,
+            hl,
+        }
+    }
+
+    pub fn lines(&self) -> usize {
+        self.starts.len()
+    }
+
+    /// Line `i` (0-based) including its newline.
+    pub fn line(&self, i: usize) -> &str {
+        let Some(&s) = self.starts.get(i) else {
+            return "";
+        };
+        let e = self.starts.get(i + 1).copied().unwrap_or(self.text.len());
+        &self.text[s..e]
+    }
+}
+
+/// One row of the diff pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DRow {
+    /// Hunk header (index into `hunks`).
+    Header(usize),
+    Blank,
+    /// Unified line (index into `ops`).
+    Line(usize),
+    /// Split row: op indices for the old and new side.
+    Split(Option<usize>, Option<usize>),
+}
+
+/// What the diff pane shows.
+#[derive(Debug, Clone)]
+pub enum Content {
+    /// A centered dim message.
+    Message(String),
+    /// A directory: the changed files below it.
+    Dir { node: NodeId, entries: Vec<String> },
+    /// A file diff.
+    File {
+        path: String,
+        diff: Arc<FileDiff>,
+        /// Deleted file (old content only).
+        deleted: bool,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct View {
+    pub content: Content,
+    pub rows: Vec<DRow>,
+    /// Row index where each hunk starts.
+    pub hunk_rows: Vec<usize>,
+    /// Row of each new line (0-based line → row), `usize::MAX` if hidden.
+    pub new_rows: Vec<usize>,
+    pub split: bool,
+}
+
+impl View {
+    fn message(m: &str) -> View {
+        View {
+            content: Content::Message(m.to_string()),
+            rows: Vec::new(),
+            hunk_rows: Vec::new(),
+            new_rows: Vec::new(),
+            split: false,
+        }
+    }
+}
+
+/// Clickable regions recorded while rendering.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hit {
+    TreeRow(NodeId),
+    FilterToggle,
+    ViewToggle,
+    FilesButton,
+    PrevChange,
+    NextChange,
+    Divider,
+    DirEntry(String),
+    DiffArea,
+    TreeArea,
+}
+
+pub struct App {
+    pub cfg: Config,
+    pub theme: Theme,
+    pub opts: Options,
+    pub repo: GitRepo,
+    pub root: PathBuf,
+    pub repo_name: String,
+    pub branch: String,
+    pub head_tree: Option<Oid>,
+    pub files: BTreeMap<String, FileInfo>,
+    pub tree: FileTree,
+    pub visible: Vec<NodeId>,
+    pub selected: Option<NodeId>,
+    pub tree_scroll: usize,
+    pub focus: Focus,
+    pub tree_visible: bool,
+    pub overlay_open: bool,
+    pub tree_width: u16,
+    pub filter: Filter,
+    pub view_mode: ViewMode,
+    pub context: ContextMode,
+    pub state: State,
+    pub buffers: HashMap<String, Buffer>,
+    pub heads: HashMap<String, Option<HeadData>>,
+    diffs: HashMap<String, (u64, Option<Oid>, Arc<FileDiff>)>,
+    pub view: View,
+    view_dirty: bool,
+    pub scroll_y: usize,
+    pub scroll_x: usize,
+    pub flashes: HashMap<String, Instant>,
+    pub toast: Option<(String, Instant)>,
+    pub size: (u16, u16),
+    pub hits: Vec<(Rect, Hit)>,
+    pub quit: bool,
+    pub needs_render: bool,
+    pub tx: UnboundedSender<Msg>,
+    pub scanned: bool,
+    pub suspend: bool,
+}
+
+pub const FLASH: Duration = Duration::from_millis(1600);
+pub const TOAST: Duration = Duration::from_secs(2);
+
+impl App {
+    pub fn new(
+        cfg: Config,
+        state: State,
+        opts: Options,
+        repo: GitRepo,
+        tx: UnboundedSender<Msg>,
+        size: (u16, u16),
+    ) -> App {
+        let truecolor = crate::theme::detect_truecolor(&cfg.truecolor);
+        let theme = Theme::new(&cfg.theme, truecolor);
+        let root = repo.root.clone();
+        let repo_name = root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        // First frame: index only (fast). The full scan fills in the rest.
+        let files: BTreeMap<String, FileInfo> = repo
+            .repo
+            .index()
+            .map(|idx| {
+                idx.iter()
+                    .map(|e| {
+                        let mut i = FileInfo::clean();
+                        i.submodule = e.mode == 0o160000;
+                        (String::from_utf8_lossy(&e.path).into_owned(), i)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let tree = FileTree::build(files.iter().map(|(p, i)| (p.as_str(), i.submodule)));
+        let filter = opts.filter.or(state.filter).unwrap_or(cfg.default_filter);
+        let view_mode = opts.view.or(state.view).unwrap_or(cfg.default_view);
+        let context = opts.context.unwrap_or(cfg.diff_context);
+        let tree_width = state.tree_width.unwrap_or(cfg.tree_width).max(24);
+        let branch = repo.branch();
+        let head_tree = repo.head_tree_id();
+        let mut app = App {
+            cfg,
+            theme,
+            opts,
+            repo,
+            root,
+            repo_name,
+            branch,
+            head_tree,
+            files,
+            tree,
+            visible: Vec::new(),
+            selected: None,
+            tree_scroll: 0,
+            focus: Focus::Tree,
+            tree_visible: true,
+            overlay_open: false,
+            tree_width,
+            filter,
+            view_mode,
+            context,
+            state,
+            buffers: HashMap::new(),
+            heads: HashMap::new(),
+            diffs: HashMap::new(),
+            view: View::message(""),
+            view_dirty: true,
+            scroll_y: 0,
+            scroll_x: 0,
+            flashes: HashMap::new(),
+            toast: None,
+            size,
+            hits: Vec::new(),
+            quit: false,
+            needs_render: true,
+            tx,
+            scanned: false,
+            suspend: false,
+        };
+        app.refresh_visible();
+        if app.opts.sync_scan {
+            let r = status::scan(&app.root).map_err(|e| e.to_string());
+            app.apply_scan(r);
+        } else {
+            app.start_scan();
+        }
+        app
+    }
+
+    pub fn start_scan(&self) {
+        let root = self.root.clone();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let r = status::scan(&root).map_err(|e| e.to_string());
+            let _ = tx.send(Msg::ScanDone(Box::new(r)));
+        });
+    }
+
+    pub fn layout(&self) -> Layout {
+        Layout::compute(
+            self.size.0,
+            self.size.1,
+            self.tree_visible,
+            self.overlay_open,
+            self.tree_width,
+        )
+    }
+
+    /// Whether the tree pane is on screen (wide: shown; narrow: overlay open).
+    pub fn tree_shown(&self) -> bool {
+        let l = self.layout();
+        if l.narrow {
+            self.overlay_open
+        } else {
+            self.tree_visible
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Scan / status
+    // ------------------------------------------------------------------
+
+    pub fn apply_scan(&mut self, r: Result<ScanResult, String>) {
+        let scan = match r {
+            Ok(s) => s,
+            Err(e) => {
+                self.show_toast(&format!("git error: {e}"));
+                return;
+            }
+        };
+        let first = !self.scanned;
+        self.scanned = true;
+        let head_moved = scan.head_tree != self.head_tree;
+        self.branch = scan.branch;
+        self.head_tree = scan.head_tree;
+        if head_moved || first {
+            self.heads.clear();
+            self.diffs.clear();
+        }
+        let selected_path = self.selected.map(|id| self.tree.nodes[id].path.clone());
+        let mut files: BTreeMap<String, FileInfo> = BTreeMap::new();
+        for f in &scan.files {
+            let mut info = FileInfo::clean();
+            info.submodule = f.submodule;
+            files.insert(f.path.clone(), info);
+        }
+        for (p, info) in scan.infos {
+            files.insert(p, info);
+        }
+        // Buffers with unsaved edits override what's on disk.
+        let dirty: Vec<String> = self
+            .buffers
+            .iter()
+            .filter(|(_, b)| b.dirty)
+            .map(|(p, _)| p.clone())
+            .collect();
+        for p in dirty {
+            let info = self.info_from_buffer(&p);
+            files.insert(p, info);
+        }
+        if head_moved {
+            let heads: Vec<(String, Option<String>)> = self
+                .buffers
+                .keys()
+                .map(|p| (p.clone(), self.head_text(p)))
+                .collect();
+            for (p, h) in heads {
+                if let Some(b) = self.buffers.get_mut(&p) {
+                    b.set_head(h.as_deref());
+                }
+            }
+        }
+        self.files = files;
+        self.rebuild_tree();
+        if first {
+            self.tree.expand_changed();
+            let pre = self.opts.preselect.clone();
+            let target = pre
+                .and_then(|p| self.tree.get(&p))
+                .or_else(|| self.changed_order().first().copied());
+            if let Some(id) = target {
+                self.tree.expand_ancestors(id);
+                self.selected = Some(id);
+            }
+        } else if let Some(p) = selected_path {
+            self.selected = self.tree.get(&p);
+        }
+        self.refresh_visible();
+        self.ensure_selection_visible();
+        self.view_dirty = true;
+    }
+
+    fn rebuild_tree(&mut self) {
+        let mut t = FileTree::build(self.files.iter().map(|(p, i)| (p.as_str(), i.submodule)));
+        t.copy_expansion(&self.tree);
+        let changed: HashSet<String> = self
+            .files
+            .iter()
+            .filter(|(_, i)| i.status.changed())
+            .map(|(p, _)| p.clone())
+            .collect();
+        t.set_changes(&changed);
+        self.tree = t;
+    }
+
+    /// HEAD content of a path as text (None when not in HEAD or binary).
+    pub fn head_text(&self, rel: &str) -> Option<String> {
+        match self.repo.head_entry(self.head_tree, rel) {
+            HeadEntry::Blob(oid) => self
+                .repo
+                .blob(oid)
+                .map(|b| String::from_utf8_lossy(&b).into_owned()),
+            _ => None,
+        }
+    }
+
+    fn info_from_buffer(&self, rel: &str) -> FileInfo {
+        let b = &self.buffers[rel];
+        let work = b.file_text();
+        status::file_info(&self.repo, self.head_tree, rel, Some(work.as_bytes()))
+    }
+
+    fn ensure_head(&mut self, rel: &str) {
+        if !self.heads.contains_key(rel) {
+            let h = self.head_text(rel).map(|t| HeadData::new(rel, t));
+            self.heads.insert(rel.to_string(), h);
+        }
+    }
+
+    /// Changed files in tree order.
+    pub fn changed_order(&self) -> Vec<NodeId> {
+        self.tree
+            .files_in_order()
+            .into_iter()
+            .filter(|&id| {
+                self.files
+                    .get(&self.tree.nodes[id].path)
+                    .is_some_and(|i| i.status.changed())
+            })
+            .collect()
+    }
+
+    /// `(i, N)`: i is the 1-based position of the selected file among changed
+    /// files, or None when it isn't one of them.
+    pub fn changed_counter(&self) -> (Option<usize>, usize) {
+        let order = self.changed_order();
+        let i = self
+            .selected
+            .and_then(|s| order.iter().position(|&id| id == s))
+            .map(|i| i + 1);
+        (i, order.len())
+    }
+
+    pub fn totals(&self) -> (u32, u32) {
+        self.files
+            .values()
+            .filter(|i| i.status.changed())
+            .fold((0, 0), |(a, d), i| (a + i.add, d + i.del))
+    }
+
+    pub fn info(&self, path: &str) -> Option<&FileInfo> {
+        self.files.get(path)
+    }
+
+    // ------------------------------------------------------------------
+    // Tree
+    // ------------------------------------------------------------------
+
+    pub fn refresh_visible(&mut self) {
+        self.visible = self.tree.visible(self.filter);
+    }
+
+    pub fn ensure_selection_visible(&mut self) {
+        let h = self.tree_rows_height();
+        let Some(sel) = self.selected else { return };
+        let Some(pos) = self.visible.iter().position(|&v| v == sel) else {
+            return;
+        };
+        if pos < self.tree_scroll {
+            self.tree_scroll = pos;
+        } else if h > 0 && pos >= self.tree_scroll + h {
+            self.tree_scroll = pos + 1 - h;
+        }
+        let max = self.visible.len().saturating_sub(h);
+        self.tree_scroll = self.tree_scroll.min(max);
+    }
+
+    pub fn tree_rows_height(&self) -> usize {
+        self.layout().pane_height().saturating_sub(1) as usize
+    }
+
+    pub fn select(&mut self, id: NodeId) {
+        if self.selected != Some(id) {
+            self.selected = Some(id);
+            self.scroll_y = 0;
+            self.scroll_x = 0;
+            self.view_dirty = true;
+        }
+        self.ensure_selection_visible();
+    }
+
+    fn move_selection(&mut self, delta: isize) {
+        if self.visible.is_empty() {
+            return;
+        }
+        let cur = self
+            .selected
+            .and_then(|s| self.visible.iter().position(|&v| v == s));
+        let next = match cur {
+            Some(c) => (c as isize + delta).clamp(0, self.visible.len() as isize - 1) as usize,
+            None => 0,
+        };
+        self.select(self.visible[next]);
+    }
+
+    /// Open the selected node: toggle/enter a directory or open a file.
+    fn open_selected(&mut self, key: KeyCode) {
+        let Some(id) = self.selected else { return };
+        let node = &self.tree.nodes[id];
+        if node.is_dir {
+            if node.expanded && key == KeyCode::Right {
+                if let Some(&c) = self.visible_children(id).first() {
+                    self.select(c);
+                }
+            } else if !node.expanded {
+                self.tree.nodes[id].expanded = true;
+                self.refresh_visible();
+            } else if key != KeyCode::Right {
+                self.tree.nodes[id].expanded = false;
+                self.refresh_visible();
+            }
+            self.ensure_selection_visible();
+        } else {
+            self.open_file();
+        }
+    }
+
+    fn visible_children(&self, id: NodeId) -> Vec<NodeId> {
+        self.tree.nodes[id]
+            .children
+            .iter()
+            .copied()
+            .filter(|c| self.visible.contains(c))
+            .collect()
+    }
+
+    /// "Open" the selected file: focus the diff.
+    pub fn open_file(&mut self) {
+        self.focus = Focus::Diff;
+        if self.layout().narrow {
+            self.overlay_open = false;
+        }
+    }
+
+    fn collapse_or_parent(&mut self) {
+        let Some(id) = self.selected else { return };
+        let node = &self.tree.nodes[id];
+        if node.is_dir && node.expanded {
+            self.tree.nodes[id].expanded = false;
+            self.refresh_visible();
+        } else if let Some(p) = node.parent
+            && p != crate::filetree::ROOT
+        {
+            self.select(p);
+        }
+        self.ensure_selection_visible();
+    }
+
+    // ------------------------------------------------------------------
+    // View (diff pane rows)
+    // ------------------------------------------------------------------
+
+    pub fn mark_view_dirty(&mut self) {
+        self.view_dirty = true;
+    }
+
+    /// Effective view: split only for changed files in a wide layout.
+    fn effective_split(&self, changed: bool) -> bool {
+        self.view_mode == ViewMode::Split && changed && !self.layout().narrow
+    }
+
+    fn file_diff(&mut self, rel: &str) -> Arc<FileDiff> {
+        let rev = self.buffers.get(rel).map(|b| b.rev).unwrap_or(0);
+        if let Some((r, h, d)) = self.diffs.get(rel)
+            && *r == rev
+            && *h == self.head_tree
+        {
+            return d.clone();
+        }
+        let b = &self.buffers[rel];
+        let head = b.head_text.clone().unwrap_or_else(|| Arc::from(""));
+        let new_text = b.rope.to_string();
+        let d = Arc::new(compute::diff_lines(
+            &split_lines(&head),
+            &split_lines(&new_text),
+        ));
+        self.diffs
+            .insert(rel.to_string(), (rev, self.head_tree, d.clone()));
+        d
+    }
+
+    /// Load a buffer for a text file if it isn't open yet.
+    pub fn ensure_buffer(&mut self, rel: &str) -> bool {
+        if self.buffers.contains_key(rel) {
+            return true;
+        }
+        let Some(bytes) = status::read_work(&self.root, rel) else {
+            return false;
+        };
+        if status::is_binary(&bytes) {
+            return false;
+        }
+        let disk = String::from_utf8_lossy(&bytes).into_owned();
+        let head = self.head_text(rel);
+        let b = Buffer::new(rel, &disk, head.as_deref());
+        self.buffers.insert(rel.to_string(), b);
+        true
+    }
+
+    pub fn ensure_view(&mut self) {
+        if !self.view_dirty {
+            return;
+        }
+        self.view_dirty = false;
+        self.view = self.build_view();
+        self.clamp_scroll();
+    }
+
+    fn build_view(&mut self) -> View {
+        let Some(sel) = self.selected else {
+            let (_, n) = self.changed_counter();
+            return View::message(if n == 0 && self.scanned {
+                "working tree clean"
+            } else {
+                ""
+            });
+        };
+        let node = self.tree.nodes[sel].clone();
+        if node.is_dir {
+            let entries: Vec<String> = self
+                .tree
+                .files_under(sel)
+                .into_iter()
+                .map(|id| self.tree.nodes[id].path.clone())
+                .filter(|p| self.files.get(p).is_some_and(|i| i.status.changed()))
+                .collect();
+            let mut v = View::message("");
+            v.content = Content::Dir { node: sel, entries };
+            return v;
+        }
+        let path = node.path.clone();
+        let info = self
+            .files
+            .get(&path)
+            .cloned()
+            .unwrap_or_else(FileInfo::clean);
+        if info.submodule {
+            return View::message("submodule — can't be opened");
+        }
+        if info.binary {
+            let kb = |b: u64| b.div_ceil(1024);
+            return View::message(&match info.status {
+                Status::Clean => format!("binary file ({} KB)", kb(info.new_size)),
+                Status::Added => format!("binary file added ({} KB)", kb(info.new_size)),
+                Status::Deleted => format!("binary file deleted ({} KB)", kb(info.old_size)),
+                Status::Modified => format!(
+                    "binary file changed ({} KB → {} KB)",
+                    kb(info.old_size),
+                    kb(info.new_size)
+                ),
+            });
+        }
+        let (diff, deleted) = if info.status == Status::Deleted || !self.ensure_buffer(&path) {
+            self.ensure_head(&path);
+            let Some(Some(h)) = self.heads.get(&path) else {
+                return View::message("");
+            };
+            let lines = split_lines(&h.text);
+            (Arc::new(compute::diff_lines(&lines, &[])), true)
+        } else {
+            self.ensure_head(&path);
+            (self.file_diff(&path), false)
+        };
+        let split = self.effective_split(diff.is_changed());
+        let hunks_mode = self.context == ContextMode::Hunks && diff.is_changed();
+        let mut rows = Vec::new();
+        let mut hunk_rows = Vec::new();
+        let push_ops = |rows: &mut Vec<DRow>, ops: &[DiffOp], r: std::ops::Range<usize>| {
+            if split {
+                for sr in split::pair(ops, r) {
+                    rows.push(DRow::Split(sr.left, sr.right));
+                }
+            } else {
+                rows.extend(r.map(DRow::Line));
+            }
+        };
+        if hunks_mode {
+            for (hi, h) in diff.hunks.iter().enumerate() {
+                if hi > 0 {
+                    rows.push(DRow::Blank);
+                }
+                hunk_rows.push(rows.len());
+                rows.push(DRow::Header(hi));
+                push_ops(&mut rows, &diff.ops, h.op_range.clone());
+            }
+        } else {
+            push_ops(&mut rows, &diff.ops, 0..diff.ops.len());
+            // Hunk start rows (the first op of each hunk, context included).
+            let mut op_row = vec![usize::MAX; diff.ops.len()];
+            for (ri, r) in rows.iter().enumerate() {
+                match *r {
+                    DRow::Line(i) => op_row[i] = ri,
+                    DRow::Split(l, rr) => {
+                        for i in [l, rr].into_iter().flatten() {
+                            if op_row[i] == usize::MAX {
+                                op_row[i] = ri;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for h in &diff.hunks {
+                hunk_rows.push(op_row[h.op_range.start]);
+            }
+        }
+        let new_lines = diff.ops.iter().filter_map(|o| o.new_no).max().unwrap_or(0) as usize;
+        let mut new_rows = vec![usize::MAX; new_lines];
+        for (ri, r) in rows.iter().enumerate() {
+            let op = match *r {
+                DRow::Line(i) => Some(i),
+                DRow::Split(_, Some(i)) => Some(i),
+                _ => None,
+            };
+            if let Some(n) = op.and_then(|i| diff.ops[i].new_no) {
+                new_rows[n as usize - 1] = ri;
+            }
+        }
+        View {
+            content: Content::File {
+                path,
+                diff,
+                deleted,
+            },
+            rows,
+            hunk_rows,
+            new_rows,
+            split,
+        }
+    }
+
+    /// Rows available for diff content (pane minus title and banner).
+    pub fn diff_rows_height(&self) -> usize {
+        let l = self.layout();
+        let mut h = l.pane_height().saturating_sub(1) as usize;
+        if self.conflict_banner() {
+            h = h.saturating_sub(1);
+        }
+        h
+    }
+
+    pub fn conflict_banner(&self) -> bool {
+        self.current_path()
+            .and_then(|p| self.buffers.get(&p))
+            .is_some_and(|b| b.conflict)
+    }
+
+    pub fn current_path(&self) -> Option<String> {
+        let id = self.selected?;
+        let n = &self.tree.nodes[id];
+        (!n.is_dir).then(|| n.path.clone())
+    }
+
+    fn total_rows(&self) -> usize {
+        match &self.view.content {
+            Content::Dir { entries, .. } => entries.len() + 1,
+            _ => self.view.rows.len(),
+        }
+    }
+
+    pub fn max_scroll(&self) -> usize {
+        self.total_rows().saturating_sub(self.diff_rows_height())
+    }
+
+    fn clamp_scroll(&mut self) {
+        // Next/previous-change navigation may scroll past the normal end so a
+        // hunk can sit at the top; never beyond the last row.
+        let hard = self.total_rows().saturating_sub(1);
+        self.scroll_y = self.scroll_y.min(hard);
+    }
+
+    /// Scroll by lines. Scrolling down stops at the normal end; when already
+    /// past it (after next-change navigation) it stays put.
+    pub fn scroll_by(&mut self, delta: isize) {
+        if delta < 0 {
+            self.scroll_y = self.scroll_y.saturating_sub(delta.unsigned_abs());
+        } else {
+            let max = self.max_scroll();
+            if self.scroll_y < max {
+                self.scroll_y = (self.scroll_y + delta as usize).min(max);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Messages
+    // ------------------------------------------------------------------
+
+    pub fn update(&mut self, msg: Msg) {
+        match msg {
+            Msg::Key(k) => {
+                if k.kind != KeyEventKind::Release {
+                    self.on_key(k);
+                    self.needs_render = true;
+                }
+            }
+            Msg::Mouse(m) => self.on_mouse(m),
+            Msg::Paste(_) => {}
+            Msg::Resize(w, h) => {
+                self.size = (w, h);
+                self.view_dirty = true;
+                self.ensure_selection_visible();
+                self.needs_render = true;
+            }
+            Msg::FsChanged(_) => {}
+            Msg::ScanDone(r) => {
+                self.apply_scan(*r);
+                self.needs_render = true;
+            }
+            Msg::Tick => self.on_tick(),
+            Msg::DebouncedDiff(_) => {
+                self.view_dirty = true;
+                self.needs_render = true;
+            }
+            Msg::Quit => self.quit = true,
+        }
+    }
+
+    fn on_tick(&mut self) {
+        let now = Instant::now();
+        let before = self.flashes.len();
+        self.flashes.retain(|_, t| now.duration_since(*t) < FLASH);
+        if self.flashes.len() != before {
+            self.needs_render = true;
+        }
+        if let Some((_, t)) = &self.toast
+            && now.duration_since(*t) >= TOAST
+        {
+            self.toast = None;
+            self.needs_render = true;
+        }
+    }
+
+    pub fn show_toast(&mut self, msg: &str) {
+        self.toast = Some((msg.to_string(), Instant::now()));
+        self.needs_render = true;
+    }
+
+    fn on_mouse(&mut self, _m: MouseEvent) {}
+
+    fn on_key(&mut self, k: KeyEvent) {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        let alt = k.modifiers.contains(KeyModifiers::ALT);
+        // Global keys.
+        match k.code {
+            KeyCode::Char('c') if ctrl => {
+                self.request_quit();
+                return;
+            }
+            KeyCode::Char('z') if ctrl => {
+                self.suspend = true;
+                return;
+            }
+            KeyCode::Left if alt => {
+                self.focus_tree();
+                return;
+            }
+            KeyCode::Right if alt => {
+                self.focus = Focus::Diff;
+                if self.layout().narrow {
+                    self.overlay_open = false;
+                }
+                return;
+            }
+            KeyCode::Char('q') if !ctrl && !alt => {
+                self.request_quit();
+                return;
+            }
+            KeyCode::Tab => {
+                if self.tree_shown() {
+                    self.focus = match self.focus {
+                        Focus::Tree => Focus::Diff,
+                        Focus::Diff => Focus::Tree,
+                    };
+                }
+                return;
+            }
+            KeyCode::Char('t') if !ctrl && !alt => {
+                self.toggle_tree();
+                return;
+            }
+            _ => {}
+        }
+        match self.focus {
+            Focus::Tree => self.on_tree_key(k),
+            Focus::Diff => self.on_diff_key(k),
+        }
+    }
+
+    pub fn request_quit(&mut self) {
+        self.quit = true;
+    }
+
+    pub fn focus_tree(&mut self) {
+        if self.layout().narrow {
+            self.overlay_open = true;
+        } else {
+            self.tree_visible = true;
+        }
+        self.focus = Focus::Tree;
+        self.ensure_selection_visible();
+    }
+
+    pub fn toggle_tree(&mut self) {
+        if self.layout().narrow {
+            self.overlay_open = !self.overlay_open;
+            self.focus = if self.overlay_open {
+                Focus::Tree
+            } else {
+                Focus::Diff
+            };
+        } else {
+            self.tree_visible = !self.tree_visible;
+            if !self.tree_visible {
+                self.focus = Focus::Diff;
+            }
+        }
+        self.ensure_selection_visible();
+    }
+
+    fn on_tree_key(&mut self, k: KeyEvent) {
+        match k.code {
+            KeyCode::Up | KeyCode::Char('k') => self.move_selection(-1),
+            KeyCode::Down | KeyCode::Char('j') => self.move_selection(1),
+            KeyCode::Home => self.move_selection(isize::MIN / 2),
+            KeyCode::End => self.move_selection(isize::MAX / 2),
+            KeyCode::PageUp => {
+                let h = self.tree_rows_height().max(1) as isize;
+                self.move_selection(-h)
+            }
+            KeyCode::PageDown => {
+                let h = self.tree_rows_height().max(1) as isize;
+                self.move_selection(h)
+            }
+            KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ') => self.open_selected(k.code),
+            KeyCode::Left => self.collapse_or_parent(),
+            _ => {}
+        }
+    }
+
+    fn on_diff_key(&mut self, k: KeyEvent) {
+        self.ensure_view();
+        let page = ((self.diff_rows_height() as f32) * 0.8).max(1.0) as isize;
+        match k.code {
+            KeyCode::Up | KeyCode::Char('k') => self.scroll_by(-1),
+            KeyCode::Down | KeyCode::Char('j') => self.scroll_by(1),
+            KeyCode::PageUp => self.scroll_by(-page),
+            KeyCode::PageDown | KeyCode::Char(' ') => self.scroll_by(page),
+            KeyCode::Home => self.scroll_y = 0,
+            KeyCode::End => self.scroll_y = self.max_scroll(),
+            KeyCode::Left => self.scroll_x = self.scroll_x.saturating_sub(4),
+            KeyCode::Right => self.scroll_x += 4,
+            _ => {}
+        }
+    }
+
+    /// Write terminal side-channel output after a frame: cursor shape and
+    /// color, clipboard (OSC 52).
+    pub fn post_draw<W: std::io::Write>(&mut self, _w: &mut W) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    /// Persist state and stop background work.
+    pub fn shutdown(&mut self) {}
+
+    /// Called after each batch of messages, before rendering.
+    pub fn after_batch(&mut self) {
+        if self.view_dirty {
+            self.needs_render = true;
+        }
+    }
+
+    /// The text of a new (working) line, for the current file.
+    pub fn new_line_text(&self, path: &str, no: u32) -> String {
+        self.buffers
+            .get(path)
+            .map(|b| b.line_text(no as usize - 1))
+            .unwrap_or_default()
+    }
+
+    /// The text of an old (HEAD) line.
+    pub fn old_line_text(&self, path: &str, no: u32) -> String {
+        match self.heads.get(path) {
+            Some(Some(h)) => h
+                .line(no as usize - 1)
+                .trim_end_matches(['\n', '\r'])
+                .to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// Kind of an op in the current view.
+    pub fn op(&self, i: usize) -> Option<DiffOp> {
+        match &self.view.content {
+            Content::File { diff, .. } => diff.ops.get(i).copied(),
+            _ => None,
+        }
+    }
+
+    pub fn is_dirty(&self, path: &str) -> bool {
+        self.buffers.get(path).is_some_and(|b| b.dirty)
+    }
+
+    /// `(line, col)` (1-based) shown in the title while editing.
+    pub fn edit_position(&self) -> Option<(usize, usize)> {
+        None
+    }
+
+    /// Background for a line, accounting for the editor's current line.
+    pub fn line_bg(&self, _op: DiffOp, default: ratatui::style::Color) -> ratatui::style::Color {
+        default
+    }
+
+    /// Error and warning counts for the current file.
+    pub fn diag_counts(&self) -> (usize, usize) {
+        (0, 0)
+    }
+
+    pub fn has_errors(&self, _path: &str) -> bool {
+        false
+    }
+
+    /// Diagnostic marker in the new line-number column.
+    pub fn draw_diag_marker(
+        &self,
+        _buf: &mut ratatui::buffer::Buffer,
+        _x: u16,
+        _y: u16,
+        _line: u32,
+        _bg: ratatui::style::Color,
+    ) {
+    }
+
+    /// Selection, diagnostics and cursor-line overlays for an editable line.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_line_overlays(
+        &self,
+        _buf: &mut ratatui::buffer::Buffer,
+        _x: u16,
+        _y: u16,
+        _w: u16,
+        _line: u32,
+        _text: &str,
+        _bg: ratatui::style::Color,
+    ) {
+    }
+
+    pub fn op_kind(&self, i: usize) -> OpKind {
+        self.op(i).map(|o| o.kind).unwrap_or(OpKind::Context)
+    }
+}

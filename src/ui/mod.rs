@@ -1,0 +1,160 @@
+//! Rendering. Everything is drawn cell by cell into the frame buffer, only
+//! for visible rows.
+
+pub mod diff_view;
+pub mod layout;
+pub mod popup;
+pub mod statusbar;
+pub mod tree;
+
+use ratatui::Frame;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Color, Modifier, Style};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
+
+use crate::app::{App, Hit};
+
+/// Display width of a string (tabs count as `tab` columns).
+pub fn str_width(s: &str, tab: usize) -> usize {
+    s.graphemes(true)
+        .map(|g| if g == "\t" { tab } else { g.width() })
+        .sum()
+}
+
+/// Draw `s` at (x, y), stopping before `max_x`. Returns the next x.
+pub fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, max_x: u16) -> u16 {
+    let mut cx = x;
+    let area = buf.area;
+    if y >= area.bottom() {
+        return x;
+    }
+    for g in s.graphemes(true) {
+        let w = g.width() as u16;
+        if w == 0 {
+            continue;
+        }
+        if cx + w > max_x || cx + w > area.right() {
+            break;
+        }
+        if let Some(c) = buf.cell_mut((cx, y)) {
+            c.set_symbol(g);
+            c.set_style(style);
+        }
+        for k in 1..w {
+            if let Some(c) = buf.cell_mut((cx + k, y)) {
+                c.set_symbol("");
+                c.set_style(style);
+            }
+        }
+        cx += w;
+    }
+    cx
+}
+
+/// Draw `s` truncated to `width` columns, ending with `…` if it was cut.
+pub fn put_trunc(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, width: u16) -> u16 {
+    if width == 0 {
+        return x;
+    }
+    if s.width() as u16 <= width {
+        return put(buf, x, y, s, style, x + width);
+    }
+    let mut out = String::new();
+    let mut w = 0u16;
+    for g in s.graphemes(true) {
+        let gw = g.width() as u16;
+        if w + gw + 1 > width {
+            break;
+        }
+        out.push_str(g);
+        w += gw;
+    }
+    out.push('…');
+    put(buf, x, y, &out, style, x + width)
+}
+
+pub fn fill(buf: &mut Buffer, r: Rect, style: Style) {
+    let r = r.intersection(buf.area);
+    for y in r.top()..r.bottom() {
+        for x in r.left()..r.right() {
+            if let Some(c) = buf.cell_mut((x, y)) {
+                c.reset();
+                c.set_symbol(" ");
+                c.set_style(style);
+            }
+        }
+    }
+}
+
+/// Set the background of a region without touching its text.
+pub fn set_bg(buf: &mut Buffer, r: Rect, bg: Color) {
+    let r = r.intersection(buf.area);
+    for y in r.top()..r.bottom() {
+        for x in r.left()..r.right() {
+            if let Some(c) = buf.cell_mut((x, y)) {
+                c.set_bg(bg);
+            }
+        }
+    }
+}
+
+pub fn fg(c: Color) -> Style {
+    Style::default().fg(c)
+}
+
+pub fn bold(c: Color) -> Style {
+    Style::default().fg(c).add_modifier(Modifier::BOLD)
+}
+
+/// Render the whole app.
+pub fn render(app: &mut App, f: &mut Frame) {
+    app.size = (f.area().width, f.area().height);
+    app.ensure_view();
+    app.hits.clear();
+    let theme = app.theme.clone();
+    let l = app.layout();
+    let area = f.area();
+    let buf = f.buffer_mut();
+    fill(buf, area, Style::default().bg(theme.bg).fg(theme.text));
+    if l.height < 3 || l.width < 10 {
+        return;
+    }
+
+    // Area hits go first so the finer regions drawn inside them win.
+    app.hits.push((l.diff, Hit::DiffArea));
+    diff_view::render(app, buf, l.diff);
+    if let Some(tr) = l.tree {
+        if l.overlay {
+            fill(buf, tr, Style::default().bg(theme.bg).fg(theme.text));
+        }
+        app.hits.push((tr, Hit::TreeArea));
+        tree::render(app, buf, tr);
+    }
+    if let Some(dx) = l.divider {
+        for y in 0..l.pane_height() {
+            put(buf, dx, y, "│", fg(theme.border), dx + 1);
+        }
+        app.hits
+            .push((Rect::new(dx, 0, 1, l.pane_height()), Hit::Divider));
+    }
+    // Separator above the bottom bar, joined to the divider.
+    for x in 0..l.width {
+        put(buf, x, l.sep_y, "─", fg(theme.border), x + 1);
+    }
+    if let Some(dx) = l.divider {
+        put(buf, dx, l.sep_y, "┴", fg(theme.border), dx + 1);
+    }
+    statusbar::render(app, buf, Rect::new(0, l.bar_y, l.width, 1));
+    popup::render(app, buf, area);
+}
+
+/// Hit test: the topmost region containing (x, y).
+pub fn hit_at(app: &App, x: u16, y: u16) -> Option<Hit> {
+    app.hits
+        .iter()
+        .rev()
+        .find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
+        .map(|(_, h)| h.clone())
+}
