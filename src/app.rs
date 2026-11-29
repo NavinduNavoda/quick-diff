@@ -113,6 +113,8 @@ pub enum DRow {
     Blank,
     /// Unified line (index into `ops`).
     Line(usize),
+    /// The single editable line of an empty file.
+    EmptyLine,
     /// Split row: op indices for the old and new side.
     Split(Option<usize>, Option<usize>),
 }
@@ -225,6 +227,27 @@ pub struct App {
     pub scan_in_flight: bool,
     pub rescan_pending: bool,
     pub watch_ready: bool,
+    /// Edit mode (the cursor is in the diff view).
+    pub editing: bool,
+    /// Scroll the cursor into view after the next view rebuild.
+    pub reveal_cursor: bool,
+    /// A buffer changed since the last batch (diff, counts, LSP sync).
+    pub buffer_edited: bool,
+    pub mouse_selecting: bool,
+    pub last_click: Option<(Instant, u16, u16, u8)>,
+    /// Internal clipboard register (used when the system one isn't there).
+    pub clipboard: String,
+    pub arboard: Option<arboard::Clipboard>,
+    pub arboard_failed: bool,
+    /// Escape sequences to write after the next frame (OSC 52, …).
+    pub osc_out: Vec<String>,
+    pub dialog: Option<crate::edit::Dialog>,
+    /// Code geometry of the diff pane, recorded while rendering.
+    pub geom: Option<crate::edit::CodeGeom>,
+    /// Files that open read-only, with the reason (e.g. outside the repo).
+    pub readonly_paths: HashMap<String, String>,
+    /// Whether the bar cursor shape/color is currently applied.
+    cursor_shape_on: bool,
 }
 
 pub const FLASH: Duration = Duration::from_millis(1600);
@@ -315,6 +338,19 @@ impl App {
             scan_in_flight: false,
             rescan_pending: false,
             watch_ready: false,
+            editing: false,
+            reveal_cursor: false,
+            buffer_edited: false,
+            mouse_selecting: false,
+            last_click: None,
+            clipboard: String::new(),
+            arboard: None,
+            arboard_failed: false,
+            osc_out: Vec::new(),
+            dialog: None,
+            geom: None,
+            readonly_paths: HashMap::new(),
+            cursor_shape_on: false,
         };
         tracing::debug!("startup size {:?}", app.size);
         if app.layout().narrow {
@@ -803,6 +839,10 @@ impl App {
                 hunk_rows.push(op_row[h.op_range.start]);
             }
         }
+        if rows.is_empty() && !deleted && self.buffers.contains_key(&path) {
+            // An empty file: one editable (empty) line.
+            rows.push(DRow::EmptyLine);
+        }
         let new_lines = diff.ops.iter().filter_map(|o| o.new_no).max().unwrap_or(0) as usize;
         let mut new_rows = vec![usize::MAX; new_lines];
         for (ri, r) in rows.iter().enumerate() {
@@ -815,6 +855,12 @@ impl App {
                 new_rows[n as usize - 1] = ri;
             }
         }
+        if rows.first() == Some(&DRow::EmptyLine) {
+            new_rows = vec![0];
+        }
+        if !deleted {
+            self.refresh_info_from_diff(&path, &diff);
+        }
         View {
             content: Content::File {
                 path,
@@ -826,6 +872,34 @@ impl App {
             new_rows,
             split,
         }
+    }
+
+    /// Keep the file's status and counts in step with an edited buffer.
+    fn refresh_info_from_diff(&mut self, path: &str, diff: &FileDiff) {
+        let Some(b) = self.buffers.get(path) else {
+            return;
+        };
+        if !b.dirty && !std::mem::take(&mut self.buffer_edited) {
+            return;
+        }
+        let in_head = b.head_text.is_some();
+        let status = if !in_head {
+            Status::Added
+        } else if diff.is_changed() {
+            Status::Modified
+        } else {
+            Status::Clean
+        };
+        let mut info = self
+            .files
+            .get(path)
+            .cloned()
+            .unwrap_or_else(FileInfo::clean);
+        info.status = status;
+        info.add = diff.add;
+        info.del = diff.del;
+        info.new_size = b.rope.len_bytes() as u64;
+        self.set_info(path, info);
     }
 
     /// Rows available for diff content (pane minus title and banner).
@@ -895,7 +969,11 @@ impl App {
                 }
             }
             Msg::Mouse(m) => self.on_mouse(m),
-            Msg::Paste(_) => {}
+            Msg::Paste(p) => {
+                if self.editing && self.dialog.is_none() {
+                    self.insert_paste(&p);
+                }
+            }
             Msg::Resize(w, h) => {
                 tracing::debug!("resize {w}x{h}");
                 self.size = (w, h);
@@ -1053,10 +1131,6 @@ impl App {
         }
     }
 
-    pub fn request_quit(&mut self) {
-        self.quit = true;
-    }
-
     pub fn focus_tree(&mut self) {
         if self.layout().narrow {
             self.overlay_open = true;
@@ -1144,8 +1218,23 @@ impl App {
 
     /// Write terminal side-channel output after a frame: cursor shape and
     /// color, clipboard (OSC 52).
-    pub fn post_draw<W: std::io::Write>(&mut self, _w: &mut W) -> std::io::Result<()> {
-        Ok(())
+    pub fn post_draw<W: std::io::Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        use crossterm::cursor::SetCursorStyle;
+        if self.editing != self.cursor_shape_on {
+            self.cursor_shape_on = self.editing;
+            if self.editing {
+                let [r, g, b] = self.theme.accent_rgb;
+                crossterm::queue!(w, SetCursorStyle::SteadyBar)?;
+                write!(w, "\x1b]12;#{r:02x}{g:02x}{b:02x}\x07")?;
+            } else {
+                crossterm::queue!(w, SetCursorStyle::DefaultUserShape)?;
+                write!(w, "\x1b]112\x07")?;
+            }
+        }
+        for s in self.osc_out.drain(..) {
+            w.write_all(s.as_bytes())?;
+        }
+        w.flush()
     }
 
     /// Persist state and stop background work.
@@ -1157,22 +1246,26 @@ impl App {
     }
 
     // Hooks filled in by later milestones.
-    pub fn on_modal_key(&mut self, _k: KeyEvent) -> bool {
-        false
-    }
-    pub fn on_diff_key_extra(&mut self, _k: KeyEvent) {}
-    pub fn leave_edit_mode(&mut self) {}
     pub fn mouse_down_popup(&mut self, _x: u16, _y: u16, _m: KeyModifiers) -> bool {
         false
     }
-    pub fn click_diff(&mut self, _x: u16, _y: u16, _m: KeyModifiers) {
-        self.focus = Focus::Diff;
-    }
-    pub fn drag_diff(&mut self, _x: u16, _y: u16) {}
-    pub fn mouse_up(&mut self) {}
     pub fn scroll_popup(&mut self, _up: bool) -> bool {
         false
     }
+    pub fn close_editor_popups(&mut self) {}
+    pub fn on_popup_key(&mut self, _k: KeyEvent) -> bool {
+        false
+    }
+    pub fn snippet_next(&mut self) -> bool {
+        false
+    }
+    pub fn typed(&mut self, _c: char) {}
+    pub fn on_edit_key_lsp(&mut self, _k: KeyEvent) -> bool {
+        false
+    }
+    pub fn cursor_moved(&mut self) {}
+    pub fn goto_definition(&mut self) {}
+    pub fn after_save(&mut self, _path: &str) {}
     pub fn mouse_moved(&mut self, _x: u16, _y: u16) {}
     pub fn render_popups(&mut self, _buf: &mut ratatui::buffer::Buffer, _area: Rect) {}
 
@@ -1216,11 +1309,26 @@ impl App {
 
     /// `(line, col)` (1-based) shown in the title while editing.
     pub fn edit_position(&self) -> Option<(usize, usize)> {
-        None
+        if !self.editing {
+            return None;
+        }
+        let b = self.current_buffer()?;
+        let (line, col) = b.cursor_line_col();
+        let text = crate::editor::cursor::line_text(&b.rope, line);
+        let d = crate::editor::cursor::char_to_display(&text, col, self.cfg.tab_width);
+        Some((line + 1, d + 1))
     }
 
-    /// Background for a line, accounting for the editor's current line.
-    pub fn line_bg(&self, _op: DiffOp, default: ratatui::style::Color) -> ratatui::style::Color {
+    /// Background for a line: the editor's current line is `sel_dim` when
+    /// it's a context line (added lines keep `add_bg`).
+    pub fn line_bg(&self, op: DiffOp, default: ratatui::style::Color) -> ratatui::style::Color {
+        if self.editing
+            && op.kind == OpKind::Context
+            && let (Some(n), Some(b)) = (op.new_no, self.current_buffer())
+            && b.cursor_line_col().0 + 1 == n as usize
+        {
+            return self.theme.sel_dim;
+        }
         default
     }
 
@@ -1248,13 +1356,64 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn draw_line_overlays(
         &self,
+        buf: &mut ratatui::buffer::Buffer,
+        x: u16,
+        y: u16,
+        w: u16,
+        line: u32,
+        text: &str,
+        bg: ratatui::style::Color,
+    ) {
+        use crate::editor::cursor::char_to_display;
+        let tab = self.cfg.tab_width;
+        let paint = |buf: &mut ratatui::buffer::Buffer,
+                     d0: usize,
+                     d1: usize,
+                     f: &dyn Fn(&mut ratatui::buffer::Cell)| {
+            for d in d0..d1 {
+                if d < self.scroll_x || d - self.scroll_x >= w as usize {
+                    continue;
+                }
+                if let Some(c) = buf.cell_mut((x + (d - self.scroll_x) as u16, y)) {
+                    f(c);
+                }
+            }
+        };
+        if self.editing
+            && let Some(b) = self.current_buffer()
+            && let Some((a, e)) = b.cursor.selection()
+        {
+            let l = line as usize - 1;
+            let ls = b
+                .rope
+                .line_to_char(l.min(b.rope.len_lines().saturating_sub(1)));
+            let len = text.chars().count();
+            let le = ls + len;
+            if a <= le && e > ls {
+                let d0 = char_to_display(text, a.saturating_sub(ls).min(len), tab);
+                let d1 = if e > le {
+                    char_to_display(text, len, tab) + 1 // the newline
+                } else {
+                    char_to_display(text, e - ls, tab)
+                };
+                let sel = self.theme.selection_over(bg);
+                paint(buf, d0, d1, &|c| {
+                    c.set_bg(sel);
+                });
+            }
+        }
+        self.draw_diagnostics(buf, x, y, w, line, text);
+    }
+
+    /// Diagnostics underline for a line (milestone 5).
+    pub fn draw_diagnostics(
+        &self,
         _buf: &mut ratatui::buffer::Buffer,
         _x: u16,
         _y: u16,
         _w: u16,
         _line: u32,
         _text: &str,
-        _bg: ratatui::style::Color,
     ) {
     }
 

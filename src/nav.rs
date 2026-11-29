@@ -187,6 +187,20 @@ impl App {
                     self.help = None;
                     return;
                 }
+                if self.dialog.is_some() {
+                    return;
+                }
+                if matches!(
+                    hit,
+                    Some(Hit::FilterToggle)
+                        | Some(Hit::FilesButton)
+                        | Some(Hit::PrevChange)
+                        | Some(Hit::NextChange)
+                        | None
+                ) {
+                    // Clicking outside the diff pane leaves edit mode.
+                    self.leave_edit_mode();
+                }
                 if self.mouse_down_popup(x, y, m.modifiers) {
                     return;
                 }

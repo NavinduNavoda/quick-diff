@@ -5,6 +5,7 @@ mod app;
 mod backend;
 mod config;
 mod diff;
+mod edit;
 mod editor;
 mod filetree;
 mod git;

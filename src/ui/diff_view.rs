@@ -11,6 +11,7 @@ use super::{bold, fg, put, put_trunc, set_bg};
 use crate::app::{App, Content, DRow, Focus, Hit};
 use crate::config::ViewMode;
 use crate::diff::model::{DiffOp, OpKind};
+use crate::edit::CodeGeom;
 use crate::git::status::Status;
 use crate::syntax::{Span, Tok};
 use crate::theme::Theme;
@@ -308,6 +309,13 @@ fn render_unified(app: &mut App, buf: &mut Buffer, body: Rect, path: &str, delet
     let code_x = body.x + ow + nw + 1 + SIGN_W;
     let code_w = body.right().saturating_sub(code_x);
     let tab = app.cfg.tab_width;
+    app.geom = Some(CodeGeom {
+        body_y: body.y,
+        body_h: body.height,
+        code_x,
+        code_w,
+        side_x: body.x,
+    });
     let rows: Vec<DRow> = app
         .view
         .rows
@@ -390,6 +398,19 @@ fn render_unified(app: &mut App, buf: &mut Buffer, body: Rect, path: &str, delet
                 }
             }
             DRow::Split(None, _) => {}
+            DRow::EmptyLine => {
+                if nw > 0 {
+                    let num = Style::default().fg(t.lineno).bg(t.bg);
+                    put(
+                        buf,
+                        body.x + ow,
+                        y,
+                        &format!("{:>5}", 1),
+                        num,
+                        body.x + ow + nw,
+                    );
+                }
+            }
         }
     }
 }
@@ -403,6 +424,13 @@ fn render_split(app: &mut App, buf: &mut Buffer, body: Rect, path: &str) {
     let rw = body.right().saturating_sub(rx);
     let nw = if app.cfg.line_numbers { NUM_W } else { 0 };
     let tab = app.cfg.tab_width;
+    app.geom = Some(CodeGeom {
+        body_y: body.y,
+        body_h: body.height,
+        code_x: rx + nw + 1 + SIGN_W,
+        code_w: body.right().saturating_sub(rx + nw + 1 + SIGN_W),
+        side_x: rx,
+    });
     let rows: Vec<DRow> = app
         .view
         .rows
@@ -485,7 +513,7 @@ fn render_split(app: &mut App, buf: &mut Buffer, body: Rect, path: &str) {
                     }
                 }
             }
-            DRow::Line(_) => {}
+            DRow::Line(_) | DRow::EmptyLine => {}
         }
         put(buf, dx, y, "│", Style::default().fg(t.border), dx + 1);
     }

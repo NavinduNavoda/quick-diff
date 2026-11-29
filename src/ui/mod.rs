@@ -112,6 +112,7 @@ pub fn bold(c: Color) -> Style {
 pub fn render(app: &mut App, f: &mut Frame) {
     app.size = (f.area().width, f.area().height);
     app.ensure_view();
+    app.reveal_cursor_now();
     app.hits.clear();
     let theme = app.theme.clone();
     let l = app.layout();
@@ -122,6 +123,7 @@ pub fn render(app: &mut App, f: &mut Frame) {
         return;
     }
 
+    app.geom = None;
     // Area hits go first so the finer regions drawn inside them win.
     app.hits.push((l.diff, Hit::DiffArea));
     diff_view::render(app, buf, l.diff);
@@ -148,6 +150,13 @@ pub fn render(app: &mut App, f: &mut Frame) {
     }
     statusbar::render(app, buf, Rect::new(0, l.bar_y, l.width, 1));
     popup::render(app, buf, area);
+    // The terminal cursor is shown only in edit mode, as a bar.
+    if app.help.is_none()
+        && app.dialog.is_none()
+        && let Some((x, y)) = app.cursor_screen()
+    {
+        f.set_cursor_position((x, y));
+    }
 }
 
 /// Hit test: the topmost region containing (x, y).

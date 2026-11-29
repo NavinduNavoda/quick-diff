@@ -179,9 +179,60 @@ pub fn render_help(app: &mut App, buf: &mut Buffer, area: Rect) {
     }
 }
 
+/// The quit dialog: `Unsaved changes in N files. [s]ave all  [d]iscard  [c]ancel`.
+pub fn render_dialog(app: &mut App, buf: &mut Buffer, area: Rect) {
+    let Some(crate::edit::Dialog::Quit(n)) = app.dialog else {
+        return;
+    };
+    let t = app.theme.clone();
+    let msg = format!(
+        "Unsaved changes in {n} file{}.",
+        if n == 1 { "" } else { "s" }
+    );
+    let keys: [(&str, &str); 3] = [("[s]", "ave all"), ("[d]", "iscard"), ("[c]", "ancel")];
+    let keys_w: usize = keys
+        .iter()
+        .map(|(a, b)| a.width() + b.width())
+        .sum::<usize>()
+        + 4;
+    let w = (msg.width().max(keys_w) as u16 + 4).min(area.width);
+    let h = 4u16.min(area.height);
+    let x = area.x + area.width.saturating_sub(w) / 2;
+    let y = area.y + area.height.saturating_sub(h) / 2;
+    let inner = frame(buf, Rect::new(x, y, w, h), &t);
+    if inner.height < 2 {
+        return;
+    }
+    let bg = t.surface;
+    put(
+        buf,
+        inner.x,
+        inner.y,
+        &msg,
+        fg(t.text).bg(bg),
+        inner.right(),
+    );
+    let mut kx = inner.x;
+    for (i, (k, rest)) in keys.iter().enumerate() {
+        if i > 0 {
+            kx += 2;
+        }
+        kx = put(
+            buf,
+            kx,
+            inner.y + 1,
+            k,
+            bold(t.accent).bg(bg),
+            inner.right(),
+        );
+        kx = put(buf, kx, inner.y + 1, rest, fg(t.text).bg(bg), inner.right());
+    }
+}
+
 pub fn render(app: &mut App, buf: &mut Buffer, area: Rect) {
     app.render_popups(buf, area);
     if app.help.is_some() {
         render_help(app, buf, area);
     }
+    render_dialog(app, buf, area);
 }
