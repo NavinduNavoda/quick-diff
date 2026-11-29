@@ -276,6 +276,45 @@ impl Harness {
         buffer_text(t.backend().buffer())
     }
 
+    /// Like `fixture`, with the real file watcher running.
+    pub fn watched(repo: &TestRepo, w: u16, h: u16) -> Harness {
+        let (git, _) = GitRepo::discover(repo.path()).unwrap();
+        let (tx, rx) = unbounded_channel();
+        let opts = Options {
+            sync_scan: true,
+            no_lsp: true,
+            ..Options::default()
+        };
+        let app = App::new(Config::default(), State::default(), opts, git, tx, (w, h));
+        Harness { app, rx, w, h }
+    }
+
+    /// Process queued messages until `pred` holds (or panic after 5 s).
+    pub fn pump_until(&mut self, what: &str, pred: impl Fn(&App) -> bool) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            while let Ok(m) = self.rx.try_recv() {
+                self.app.update(m);
+            }
+            self.app.after_batch();
+            if pred(&self.app) {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < end,
+                "timed out waiting for {what}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    pub fn fs_changed(&mut self, paths: &[&str]) {
+        self.app.update(Msg::FsChanged(
+            paths.iter().map(|s| s.to_string()).collect(),
+        ));
+        self.app.after_batch();
+    }
+
     pub fn resize(&mut self, w: u16, h: u16) {
         self.w = w;
         self.h = h;
@@ -745,5 +784,139 @@ mod m2 {
         );
         h.key(KeyCode::Home);
         assert_eq!(h.app.tree.nodes[h.app.selected.unwrap()].path, "cmd");
+    }
+}
+
+mod m3 {
+    use super::*;
+    use crate::git::status::Status;
+
+    fn status(h: &Harness, p: &str) -> Option<Status> {
+        h.app.files.get(p).map(|i| i.status)
+    }
+
+    #[test]
+    fn modify_add_delete_update_status_counts_and_flash() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        assert_eq!(h.app.changed_counter(), (Some(1), 7));
+        // modify a clean file
+        r.write("README.md", "# quickdiff\nmore\n");
+        h.fs_changed(&["README.md"]);
+        assert_eq!(status(&h, "README.md"), Some(Status::Modified));
+        assert_eq!(h.app.changed_counter(), (Some(1), 8));
+        assert!(h.app.flashes.contains_key("README.md"));
+        assert_eq!(h.app.files["README.md"].add, 1);
+        // add a file in a new directory
+        r.write("pkg/x.go", "package pkg\n");
+        h.fs_changed(&["pkg/x.go"]);
+        assert_eq!(status(&h, "pkg/x.go"), Some(Status::Added));
+        assert!(h.app.tree.get("pkg").is_some());
+        assert_eq!(h.app.changed_counter().1, 9);
+        // delete a tracked file → D
+        std::fs::remove_file(r.path().join("go.mod")).unwrap();
+        h.fs_changed(&["go.mod"]);
+        assert_eq!(status(&h, "go.mod"), Some(Status::Deleted));
+        // delete an untracked file → gone
+        std::fs::remove_file(r.path().join("pkg/x.go")).unwrap();
+        h.fs_changed(&["pkg/x.go"]);
+        assert_eq!(status(&h, "pkg/x.go"), None);
+        assert!(h.app.tree.get("pkg").is_none());
+        let s = h.draw();
+        assert!(bar(&s).contains("1/9 changed"), "{}", bar(&s));
+    }
+
+    #[test]
+    fn reverting_a_file_makes_it_clean() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        r.write("cmd/quickdiff/main.go", MAIN_GO_HEAD);
+        h.fs_changed(&["cmd/quickdiff/main.go"]);
+        assert_eq!(status(&h, "cmd/quickdiff/main.go"), Some(Status::Clean));
+        assert_eq!(h.app.changed_counter(), (None, 6));
+        // the open (clean) buffer reloaded silently
+        let s = h.draw();
+        assert!(s.contains("cmd/quickdiff/main.go  unchanged"));
+    }
+
+    #[test]
+    fn change_in_collapsed_dir_expands_ancestors() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        let id = h.app.tree.get("cmd").unwrap();
+        h.app.tree.nodes[id].expanded = false;
+        let id2 = h.app.tree.get("cmd/quickdiff").unwrap();
+        h.app.tree.nodes[id2].expanded = false;
+        h.app.refresh_visible();
+        r.write("cmd/quickdiff/main.go", "package main\n");
+        h.fs_changed(&["cmd/quickdiff/main.go"]);
+        assert!(h.app.tree.nodes[h.app.tree.get("cmd").unwrap()].expanded);
+        assert!(h.app.tree.nodes[h.app.tree.get("cmd/quickdiff").unwrap()].expanded);
+    }
+
+    #[test]
+    fn flash_expires_on_tick() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        r.write("README.md", "changed\n");
+        h.fs_changed(&["README.md"]);
+        assert!(h.app.flashes.contains_key("README.md"));
+        *h.app.flashes.get_mut("README.md").unwrap() -= crate::app::FLASH;
+        h.app.update(Msg::Tick);
+        assert!(h.app.flashes.is_empty());
+    }
+
+    #[test]
+    fn unchanged_content_does_not_flash() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.draw(); // loads main.go's buffer, recording its disk hash
+        h.fs_changed(&["cmd/quickdiff/main.go"]);
+        assert!(!h.app.flashes.contains_key("cmd/quickdiff/main.go"));
+    }
+
+    #[test]
+    fn pause_ignores_changes_until_resumed() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        h.chars("w");
+        assert!(!h.app.watching);
+        assert!(bar(&h.draw()).contains("watching paused"));
+        r.write("README.md", "changed\n");
+        h.fs_changed(&["README.md"]);
+        assert_eq!(status(&h, "README.md"), Some(Status::Clean));
+        h.chars("w");
+        assert!(bar(&h.draw()).contains("watching resumed"));
+        h.pump_until("rescan", |a| {
+            a.files.get("README.md").map(|i| i.status) == Some(Status::Modified)
+        });
+    }
+
+    #[test]
+    fn head_change_rescans() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        r.commit("commit everything");
+        h.app.update(Msg::HeadChanged);
+        h.pump_until("rescan after commit", |a| a.changed_counter().1 == 0);
+        assert!(h.draw().contains("working tree clean") || h.app.selected.is_some());
+        assert!(h.app.flashes.contains_key("cmd/quickdiff/main.go"));
+    }
+
+    #[test]
+    fn real_watcher_picks_up_changes() {
+        let r = TestRepo::fixture();
+        let mut h = Harness::watched(&r, 120, 40);
+        // wait for the watcher to come up (it triggers a catch-up rescan)
+        h.pump_until("watcher ready", |a| a.watch_ready && !a.scan_in_flight);
+        r.write("README.md", "# quickdiff\nwatched\n");
+        h.pump_until("README.md modified", |a| {
+            a.files.get("README.md").map(|i| i.status) == Some(Status::Modified)
+        });
+        assert!(h.app.flashes.contains_key("README.md"));
+        r.write("new.txt", "hello\n");
+        h.pump_until("new.txt added", |a| {
+            a.files.get("new.txt").map(|i| i.status) == Some(Status::Added)
+        });
+        // ignored files never show up
+        r.write("ignored.log", "x\n");
+        std::fs::remove_file(r.path().join("internal/ui/model.go")).unwrap();
+        h.pump_until("model.go deleted", |a| {
+            a.files.get("internal/ui/model.go").map(|i| i.status) == Some(Status::Deleted)
+        });
+        assert!(!h.app.files.contains_key("ignored.log"));
     }
 }
