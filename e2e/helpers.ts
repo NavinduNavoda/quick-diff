@@ -467,3 +467,12 @@ export function diffPane(text: string, divider = 34): string[] {
 export function treeRow(text: string, name: string, divider = 34): string {
   return treePane(text, divider).find((l) => l.includes(name)) ?? ''
 }
+
+/** Assert `pred(screen)` holds for `ms` (polling); for negative checks. */
+export async function expectStays(s: Session, pred: (t: string) => boolean, ms = 600): Promise<void> {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    const t = await s.text({ trimEnd: true, timeout: 100 })
+    if (!pred(t)) throw new Error(`condition stopped holding; screen:\n${t}`)
+  }
+}
