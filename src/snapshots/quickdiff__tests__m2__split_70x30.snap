@@ -1,0 +1,34 @@
+---
+source: src/tests.rs
+expression: h.draw()
+---
+ internal/tree/tree.go  modified                                +7 −2
+    1    1    package tree
+    2    2
+    3    3    // Tree holds the file hierarchy for the repository.
+    4    4    type Tree struct {
+    5    5        root  *Node
+         6  +     cache []*Node
+         7  +     dirty bool
+    6    8    }
+    7    9
+    8   10    // New builds an empty tree.
+    9   11    func New() *Tree {
+   10       −     return &Tree{root: &Node{}}
+        12  +     return &Tree{root: &Node{}, dirty: true}
+   11   13    }
+   12   14
+   13   15    // Insert adds a path to the tree.
+   14   16    func (t *Tree) Insert(path string) {
+   15   17        t.root.insert(splitPath(path))
+        18  +     t.dirty = true
+   16   19    }
+   17   20
+   18   21    // Walk visits every node depth first.
+   19   22    func (t *Tree) Walk(fn func(*Node)) {
+   20       −     t.root.walk(fn)
+        23  +     for _, n := range t.flat() {
+        24  +         fn(n)
+        25  +     }
+──────────────────────────────────────────────────────────────────────
+ ▤  4/7 changed  +18 −9                                          ▲  ▼

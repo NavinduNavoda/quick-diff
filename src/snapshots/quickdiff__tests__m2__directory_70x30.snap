@@ -1,0 +1,34 @@
+---
+source: src/tests.rs
+expression: s
+---
+ internal/                                                     +15 −7
+ changed under this folder
+ A  diff/hunk.go                                              +3   −0
+ A  git/watch.go                                              +1   −0
+ M  tree/tree.go                                              +7   −2
+ A  tree/tree_test.go                                         +3   −0
+ D  ui/help.go                                                +0   −5
+ M  ui/model.go                                               +1   −0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────
+ ▤  7 changed  +18 −9                                            ▲  ▼

@@ -433,3 +433,303 @@ mod m1 {
         assert_eq!(h.app.focus, crate::app::Focus::Tree);
     }
 }
+
+mod m2 {
+    use super::*;
+    use crate::config::{ContextMode, Filter, ViewMode};
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    fn long(changed: bool) -> String {
+        let mut s = String::from("package long\n\n");
+        for i in 1..=298 {
+            if changed && (i == 20 || i == 250) {
+                s.push_str(&format!("var v{i} = {} // changed\n", i * 1000));
+            } else {
+                s.push_str(&format!("var v{i} = {i}\n"));
+            }
+        }
+        s
+    }
+
+    fn long_repo() -> TestRepo {
+        TestRepo::new(
+            &[
+                ("a/long.go", &long(false)),
+                ("b/other.go", "package other\n"),
+            ],
+            &[
+                ("a/long.go", Some(&long(true))),
+                ("b/other.go", Some("package other\n\nvar x = 1\n")),
+            ],
+        )
+    }
+
+    fn mouse(h: &mut Harness, kind: MouseEventKind, x: u16, y: u16) {
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind,
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+
+    #[test]
+    fn snapshots_hunks_mode() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let repo = TestRepo::fixture();
+            let cfg = Config {
+                diff_context: ContextMode::Hunks,
+                ..Config::default()
+            };
+            let mut h = Harness::new(&repo, cfg, Options::default(), w, ht);
+            h.select("internal/tree/tree.go");
+            insta::assert_snapshot!(format!("hunks_{w}x{ht}"), h.draw());
+        }
+    }
+
+    #[test]
+    fn snapshots_split_view() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let repo = TestRepo::fixture();
+            let opts = Options {
+                view: Some(ViewMode::Split),
+                ..Options::default()
+            };
+            let mut h = Harness::new(&repo, Config::default(), opts, w, ht);
+            h.select("internal/tree/tree.go");
+            // at 70 columns split is unavailable: the snapshot shows unified
+            insta::assert_snapshot!(format!("split_{w}x{ht}"), h.draw());
+        }
+    }
+
+    #[test]
+    fn snapshots_directory_selected() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let (_r, mut h) = Harness::fixture(w, ht);
+            h.select("internal");
+            let s = h.draw();
+            assert!(s.contains("changed under this folder"));
+            insta::assert_snapshot!(format!("directory_{w}x{ht}"), s);
+        }
+    }
+
+    #[test]
+    fn snapshots_filter_changed() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let (_r, mut h) = Harness::fixture(w, ht);
+            h.chars("f");
+            if w < 90 {
+                h.chars("t");
+            }
+            let s = h.draw();
+            assert!(s.contains("changed only [f]"));
+            assert!(!s.contains("README.md"));
+            insta::assert_snapshot!(format!("filter_changed_{w}x{ht}"), s);
+        }
+    }
+
+    #[test]
+    fn snapshot_narrow_overlay() {
+        let (_r, mut h) = Harness::fixture(70, 30);
+        assert_eq!(h.app.focus, crate::app::Focus::Diff);
+        h.chars("t");
+        assert_eq!(h.app.focus, crate::app::Focus::Tree);
+        let s = h.draw();
+        assert!(s.starts_with(" Files  all [f]"));
+        insta::assert_snapshot!("narrow_overlay_70x30", s);
+        // opening a file closes the overlay
+        h.key(KeyCode::Enter);
+        assert!(!h.app.overlay_open);
+        assert_eq!(h.app.focus, crate::app::Focus::Diff);
+    }
+
+    #[test]
+    fn next_change_moves_by_hunk_then_file() {
+        let r = long_repo();
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        assert_eq!(h.app.current_path().as_deref(), Some("a/long.go"));
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("]");
+        // hunk 1 starts at line 19 (3 lines of context above line 22)
+        assert_eq!(h.app.scroll_y, 18);
+        h.chars("]");
+        // the − row of the first change adds one row before hunk 2's line 249
+        assert_eq!(h.app.scroll_y, 249, "jumps straight to hunk 2, no paging");
+        h.chars("]");
+        assert_eq!(h.app.current_path().as_deref(), Some("b/other.go"));
+        assert_eq!(h.app.scroll_y, 0);
+        // backwards: previous file, at its last hunk
+        h.chars("[");
+        assert_eq!(h.app.current_path().as_deref(), Some("a/long.go"));
+        assert_eq!(h.app.scroll_y, 249);
+        h.chars("[");
+        assert_eq!(h.app.scroll_y, 18);
+        h.chars("[");
+        // before the first hunk of the first file: wraps to the last file
+        assert_eq!(h.app.current_path().as_deref(), Some("b/other.go"));
+    }
+
+    #[test]
+    fn next_change_in_hunks_mode_puts_header_on_top() {
+        let r = long_repo();
+        let opts = Options {
+            context: Some(ContextMode::Hunks),
+            ..Options::default()
+        };
+        let mut h = Harness::new(&r, Config::default(), opts, 120, 40);
+        let s = h.draw();
+        assert!(s.contains("@@ -19,7 +19,7 @@"));
+        h.key(KeyCode::Tab);
+        h.chars("]");
+        // hunk 1 is already at the top (row 0): ] goes to hunk 2's header
+        let s = h.draw();
+        assert_eq!(h.app.scroll_y, 10); // header + 8 rows + blank
+        assert!(
+            s.lines().nth(1).unwrap().contains("@@ -249,7 +249,7 @@"),
+            "{s}"
+        );
+    }
+
+    #[test]
+    fn directory_navigation_moves_between_changed_files() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.key(KeyCode::Tab);
+        h.select("internal");
+        h.chars("]");
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("internal/diff/hunk.go")
+        );
+        h.select("internal");
+        h.chars("[");
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("cmd/quickdiff/main.go")
+        );
+    }
+
+    #[test]
+    fn n_wraps_and_reveals_collapsed() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let id = h.app.tree.get("internal").unwrap();
+        h.app.tree.nodes[id].expanded = false;
+        h.app.refresh_visible();
+        h.chars("n");
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("internal/diff/hunk.go")
+        );
+        assert!(h.app.tree.nodes[id].expanded, "ancestors are expanded");
+        h.chars("NN");
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("internal/ui/model.go")
+        );
+    }
+
+    #[test]
+    fn filter_switch_selects_first_changed() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.select("README.md");
+        h.chars("f");
+        assert_eq!(h.app.filter, Filter::Changed);
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("cmd/quickdiff/main.go")
+        );
+        h.chars("f");
+        assert_eq!(h.app.filter, Filter::All);
+    }
+
+    #[test]
+    fn mouse_clicks_buttons_and_rows() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let s = h.draw();
+        let row = s.lines().position(|l| l.contains("README.md")).unwrap() as u16;
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), 5, row);
+        assert_eq!(h.app.current_path().as_deref(), Some("README.md"));
+        // the [f] label toggles the filter
+        h.draw();
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), 9, 0);
+        assert_eq!(h.app.filter, Filter::Changed);
+        // ▼ in the bottom bar: next change (main.go's hunk)
+        h.draw();
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("cmd/quickdiff/main.go")
+        );
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), 118, 39);
+        assert_eq!(h.app.scroll_y, 7);
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), 118, 39);
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("internal/diff/hunk.go")
+        );
+        // ◧ hides the tree
+        h.draw();
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), 1, 39);
+        assert!(!h.app.tree_visible);
+    }
+
+    #[test]
+    fn divider_drag_clamps() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.draw();
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), 34, 5);
+        assert!(h.app.dragging_divider);
+        mouse(&mut h, MouseEventKind::Drag(MouseButton::Left), 50, 5);
+        assert_eq!(h.app.tree_width, 50);
+        mouse(&mut h, MouseEventKind::Drag(MouseButton::Left), 110, 5);
+        assert_eq!(h.app.tree_width, 72, "60% of 120");
+        mouse(&mut h, MouseEventKind::Drag(MouseButton::Left), 3, 5);
+        assert_eq!(h.app.tree_width, 24);
+        mouse(&mut h, MouseEventKind::Up(MouseButton::Left), 3, 5);
+        assert!(!h.app.dragging_divider);
+        assert_eq!(h.app.state.tree_width, Some(24));
+    }
+
+    #[test]
+    fn help_overlay_opens_and_closes() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.chars("?");
+        let s = h.draw();
+        assert!(s.contains("Key bindings"));
+        assert!(s.contains("next / previous change"));
+        h.key(KeyCode::Esc);
+        assert!(!h.draw().contains("Key bindings"));
+    }
+
+    #[test]
+    fn view_toggle_updates_state() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.chars("s");
+        assert_eq!(h.app.view_mode, ViewMode::Split);
+        assert_eq!(h.app.state.view, Some(ViewMode::Split));
+        assert!(h.draw().lines().next().unwrap().contains("split [s]"));
+    }
+
+    #[test]
+    fn resize_to_narrow_moves_focus_to_diff() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        assert_eq!(h.app.focus, crate::app::Focus::Tree);
+        h.resize(70, 30);
+        assert_eq!(h.app.focus, crate::app::Focus::Diff);
+    }
+
+    #[test]
+    fn end_and_home_in_tree() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.key(KeyCode::End);
+        assert_eq!(h.app.current_path().as_deref(), Some("README.md"));
+        let t = std::time::Instant::now();
+        assert!(h.draw().contains("README.md  unchanged"));
+        assert!(
+            t.elapsed() < std::time::Duration::from_secs(1),
+            "{:?}",
+            t.elapsed()
+        );
+        h.key(KeyCode::Home);
+        assert_eq!(h.app.tree.nodes[h.app.selected.unwrap()].path, "cmd");
+    }
+}

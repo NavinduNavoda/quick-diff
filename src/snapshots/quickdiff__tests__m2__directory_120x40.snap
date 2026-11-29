@@ -1,0 +1,44 @@
+---
+source: src/tests.rs
+expression: s
+---
+ Files  all [f]                   │ internal/                                                                    +15 −7
+ ▾ cmd/                        •1 │ changed under this folder
+ │ ▾ quickdiff/                •1 │ A  diff/hunk.go                                                             +3   −0
+ │ │   main.go                  M │ A  git/watch.go                                                             +1   −0
+ ▾ internal/                   •6 │ M  tree/tree.go                                                             +7   −2
+ │ ▾ diff/                     •1 │ A  tree/tree_test.go                                                        +3   −0
+ │ │   hunk.go                  A │ D  ui/help.go                                                               +0   −5
+ │ │   parser.go                  │ M  ui/model.go                                                              +1   −0
+ │ ▾ git/                      •1 │
+ │ │   status.go                  │
+ │ │   watch.go                 A │
+ │ ▾ tree/                     •2 │
+ │ │   node.go                    │
+ │ │   tree.go                  M │
+ │ │   tree_test.go             A │
+ │ ▾ ui/                       •2 │
+ │ │   help.go                  D │
+ │ │   keys.go                    │
+ │ │   model.go                 M │
+   .gitignore                     │
+   go.mod                         │
+   Makefile                       │
+   README.md                      │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+──────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────
+ ◧  ⎇ main  7 changed  +18 −9                                                                                      ▲  ▼

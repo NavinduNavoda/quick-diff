@@ -1,0 +1,44 @@
+---
+source: src/tests.rs
+expression: h.draw()
+---
+ Files  all [f]                   │ internal/tree/tree.go  modified                                    +7 −2  split [s]
+ ▾ cmd/                        •1 │    1    package tree                     │    1    package tree
+ │ ▾ quickdiff/                •1 │    2                                     │    2
+ │ │   main.go                  M │    3    // Tree holds the file hierarchy │    3    // Tree holds the file hierarchy
+ ▾ internal/                   •6 │    4    type Tree struct {               │    4    type Tree struct {
+ │ ▾ diff/                     •1 │    5        root  *Node                  │    5        root  *Node
+ │ │   hunk.go                  A │                                          │    6  +     cache []*Node
+ │ │   parser.go                  │                                          │    7  +     dirty bool
+ │ ▾ git/                      •1 │    6    }                                │    8    }
+ │ │   status.go                  │    7                                     │    9
+ │ │   watch.go                 A │    8    // New builds an empty tree.     │   10    // New builds an empty tree.
+ │ ▾ tree/                     •2 │    9    func New() *Tree {               │   11    func New() *Tree {
+ │ │   node.go                    │   10  −     return &Tree{root: &Node{}}  │   12  +     return &Tree{root: &Node{}, d
+ │ │   tree.go                  M │   11    }                                │   13    }
+ │ │   tree_test.go             A │   12                                     │   14
+ │ ▾ ui/                       •2 │   13    // Insert adds a path to the tree│   15    // Insert adds a path to the tree
+ │ │   help.go                  D │   14    func (t *Tree) Insert(path string│   16    func (t *Tree) Insert(path string
+ │ │   keys.go                    │   15        t.root.insert(splitPath(path)│   17        t.root.insert(splitPath(path)
+ │ │   model.go                 M │                                          │   18  +     t.dirty = true
+   .gitignore                     │   16    }                                │   19    }
+   go.mod                         │   17                                     │   20
+   Makefile                       │   18    // Walk visits every node depth f│   21    // Walk visits every node depth f
+   README.md                      │   19    func (t *Tree) Walk(fn func(*Node│   22    func (t *Tree) Walk(fn func(*Node
+                                  │   20  −     t.root.walk(fn)              │   23  +     for _, n := range t.flat() {
+                                  │                                          │   24  +         fn(n)
+                                  │                                          │   25  +     }
+                                  │   21    }                                │   26    }
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+                                  │                                          │
+──────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────
+ ◧  ⎇ main  4/7 changed  +18 −9                                                                                    ▲  ▼
