@@ -38,3 +38,13 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Resuming with `w`** reloads clean buffers from disk and rescans, so edits made while paused show up at once.
 - **Untracked file deleted while its buffer is dirty:** the buffer is kept (marked as a conflict) and the file stays in the tree as added, so unsaved work is never dropped.
 - **Rescans are serialized:** one scan at a time, and a request that arrives during a scan queues exactly one more.
+
+## Milestone 4
+- **Tab with no selection indents the line** (spec: "indent/dedent the line or selection"), it doesn't insert at the cursor.
+- **`Enter` in read mode** enters edit mode like `e` (there's no read-mode line cursor).
+- **Tabs render as exactly `tab_width` spaces** (not to tab stops), the literal reading of §13.
+- **Live diff** is recomputed once per batch of input messages, before rendering, instead of on a timer; that's always within the 30 ms budget.
+- **Banner keys `r`/`k`** work outside edit mode (in edit mode they type); press `Esc` first.
+- **Copy with no selection** copies the current line (VS Code behaviour); cut likewise.
+- **Clipboard:** copy always emits OSC 52 and sets the internal register, plus arboard when a display exists; Ctrl+V reads arboard, falling back to the register.
+- **Quit dialog** says "1 file" / "N files".
