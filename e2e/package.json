@@ -1,0 +1,12 @@
+{
+  "name": "quickdiff-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.4",
+    "tuistory": "0.12.0"
+  }
+}
