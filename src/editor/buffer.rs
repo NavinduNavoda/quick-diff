@@ -48,6 +48,12 @@ pub struct Buffer {
     pub conflict: bool,
     /// Whether the LSP server has been told about this buffer.
     pub lsp_open: bool,
+    /// Incremental changes not yet sent to the language server.
+    pub lsp_changes: Vec<super::ops::LspChange>,
+    /// Send the whole text next time (after a reload).
+    pub lsp_full_resync: bool,
+    /// Indent unit detected from the file, if any.
+    pub indent: Option<super::ops::Indent>,
 }
 
 /// Normalize text for the editor: CRLF → LF.
@@ -101,6 +107,9 @@ impl Buffer {
             lang: lang_for(path),
             conflict: false,
             lsp_open: false,
+            lsp_changes: Vec::new(),
+            lsp_full_resync: false,
+            indent: super::ops::detect_indent(disk),
         }
     }
 
@@ -157,6 +166,8 @@ impl Buffer {
         self.version += 1;
         self.rev += 1;
         self.undo = Default::default();
+        self.lsp_changes.clear();
+        self.lsp_full_resync = true;
         self.set_cursor_line_col(line, col);
     }
 

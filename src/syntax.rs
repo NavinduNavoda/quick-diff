@@ -164,6 +164,12 @@ impl LineCache {
         self.frontier = self.frontier.min(start);
     }
 
+    /// Grow or shrink to `lines` entries without invalidating the rest.
+    pub fn fit(&mut self, lines: usize) {
+        self.entries.resize(lines, None);
+        self.frontier = self.frontier.min(lines);
+    }
+
     /// Make the cache match a new line count (when text was replaced wholesale).
     pub fn reset(&mut self, lines: usize) {
         self.entries = vec![None; lines];
