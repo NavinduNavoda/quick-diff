@@ -1,8 +1,187 @@
-//! Popups: help, dialogs, completion, hover. Drawn last, over everything.
+//! Popups: help, dialogs, completion, hover. All use the `surface`
+//! background and a rounded `popup_border` frame with 1 column of padding,
+//! drawn over everything else.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use ratatui::style::Style;
+use unicode_width::UnicodeWidthStr;
 
+use super::{bold, fg, fill, put, put_trunc};
 use crate::app::App;
+use crate::theme::Theme;
 
-pub fn render(_app: &mut App, _buf: &mut Buffer, _area: Rect) {}
+/// Every key binding, grouped. The help overlay replaces the hint bar.
+pub const HELP: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Global",
+        &[
+            ("Tab", "toggle focus Files ↔ diff"),
+            ("Alt+← / Alt+→", "focus Files / diff"),
+            ("t", "show or hide Files"),
+            ("f", "filter: all ↔ changed only"),
+            ("s", "unified ↔ split"),
+            ("w", "pause or resume file watching"),
+            ("n / N", "next / previous changed file"),
+            ("?", "this help"),
+            ("q, Ctrl+C", "quit"),
+            ("Ctrl+Z", "suspend"),
+        ],
+    ),
+    (
+        "Files",
+        &[
+            ("↑ ↓ / k j", "move"),
+            ("Home / End", "first / last"),
+            ("→ Enter Space", "open directory or file"),
+            ("←", "collapse, or go to parent"),
+        ],
+    ),
+    (
+        "Diff",
+        &[
+            ("↑ ↓ / k j", "scroll a line"),
+            ("PgUp PgDn Space", "scroll 80%"),
+            ("Home / End", "top / bottom"),
+            ("← → / Shift+wheel", "scroll sideways"),
+            ("] / [  ▼ / ▲", "next / previous change"),
+            ("e, Enter, click", "edit"),
+        ],
+    ),
+    (
+        "Edit",
+        &[
+            ("Esc", "close popup, or leave edit mode"),
+            ("Ctrl+S", "save"),
+            ("Ctrl+Z / Ctrl+Y", "undo / redo (also Ctrl+Shift+Z)"),
+            ("Ctrl+C X V", "copy / cut / paste"),
+            ("Ctrl+A", "select all"),
+            (
+                "Shift+move, drag",
+                "select (double/triple click: word/line)",
+            ),
+            ("Ctrl+← / Ctrl+→", "word left / right"),
+            ("Ctrl+Backspace", "delete word"),
+            ("Tab / Shift+Tab", "indent / dedent"),
+            ("Ctrl+Space", "completion"),
+            ("Ctrl+K", "hover"),
+            ("F12, Ctrl+click", "go to definition"),
+            ("Ctrl+O", "jump back"),
+        ],
+    ),
+    (
+        "Dialogs",
+        &[
+            ("s / d / c", "quit: save all / discard / cancel"),
+            ("r / k", "file changed on disk: reload / keep mine"),
+        ],
+    ),
+];
+
+/// Draw a rounded frame filled with `surface`; returns the inner rect
+/// (inside the border and the 1-column padding).
+pub fn frame(buf: &mut Buffer, r: Rect, t: &Theme) -> Rect {
+    let r = r.intersection(buf.area);
+    if r.width < 2 || r.height < 2 {
+        return Rect::default();
+    }
+    fill(buf, r, Style::default().bg(t.surface).fg(t.text));
+    let b = Style::default().fg(t.popup_border).bg(t.surface);
+    let (l, rt, top, bot) = (r.x, r.right() - 1, r.y, r.bottom() - 1);
+    put(buf, l, top, "╭", b, l + 1);
+    put(buf, rt, top, "╮", b, rt + 1);
+    put(buf, l, bot, "╰", b, l + 1);
+    put(buf, rt, bot, "╯", b, rt + 1);
+    for x in l + 1..rt {
+        put(buf, x, top, "─", b, x + 1);
+        put(buf, x, bot, "─", b, x + 1);
+    }
+    for y in top + 1..bot {
+        put(buf, l, y, "│", b, l + 1);
+        put(buf, rt, y, "│", b, rt + 1);
+    }
+    Rect::new(
+        r.x + 2,
+        r.y + 1,
+        r.width.saturating_sub(4),
+        r.height.saturating_sub(2),
+    )
+}
+
+fn help_lines() -> Vec<(String, String, bool)> {
+    let mut out = Vec::new();
+    for (i, (group, keys)) in HELP.iter().enumerate() {
+        if i > 0 {
+            out.push((String::new(), String::new(), false));
+        }
+        out.push((group.to_string(), String::new(), true));
+        for (k, d) in keys.iter() {
+            out.push((k.to_string(), d.to_string(), false));
+        }
+    }
+    out
+}
+
+pub fn render_help(app: &mut App, buf: &mut Buffer, area: Rect) {
+    let t = app.theme.clone();
+    let lines = help_lines();
+    let key_w = lines.iter().map(|l| l.0.width()).max().unwrap_or(0) as u16;
+    let desc_w = lines.iter().map(|l| l.1.width()).max().unwrap_or(0) as u16;
+    let w = (key_w + desc_w + 3 + 4).min(area.width.saturating_sub(2));
+    // Stay inside the panes: keep the separator and bottom bar visible.
+    let h = (lines.len() as u16 + 2 + 2).min(area.height.saturating_sub(4));
+    let x = area.x + area.width.saturating_sub(w) / 2;
+    let y = area.y + area.height.saturating_sub(2).saturating_sub(h) / 2;
+    let inner = frame(buf, Rect::new(x, y, w, h), &t);
+    if inner.height == 0 {
+        return;
+    }
+    let bg = t.surface;
+    put(
+        buf,
+        inner.x,
+        inner.y,
+        "Key bindings",
+        bold(t.accent).bg(bg),
+        inner.right(),
+    );
+    let body = inner.height.saturating_sub(1) as usize;
+    let max_scroll = lines.len().saturating_sub(body);
+    let scroll = app.help.unwrap_or(0).min(max_scroll);
+    app.help = Some(scroll);
+    if scroll < max_scroll {
+        let more = "↓ more";
+        let mx = inner.right().saturating_sub(more.width() as u16);
+        put(buf, mx, inner.y, more, fg(t.dim).bg(bg), inner.right());
+    }
+    for (i, (k, d, heading)) in lines.iter().skip(scroll).take(body).enumerate() {
+        let ly = inner.y + 1 + i as u16;
+        if *heading {
+            put(
+                buf,
+                inner.x,
+                ly,
+                k,
+                bold(t.accent_300).bg(bg),
+                inner.right(),
+            );
+        } else {
+            put(buf, inner.x, ly, k, fg(t.text).bg(bg), inner.right());
+            put_trunc(
+                buf,
+                inner.x + key_w + 3,
+                ly,
+                d,
+                fg(t.dim).bg(bg),
+                inner.right().saturating_sub(inner.x + key_w + 3),
+            );
+        }
+    }
+}
+
+pub fn render(app: &mut App, buf: &mut Buffer, area: Rect) {
+    app.render_popups(buf, area);
+    if app.help.is_some() {
+        render_help(app, buf, area);
+    }
+}
