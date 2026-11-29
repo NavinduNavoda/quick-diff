@@ -8,6 +8,7 @@ mod diff;
 mod editor;
 mod filetree;
 mod git;
+mod nav;
 mod syntax;
 mod term;
 mod theme;
@@ -148,6 +149,7 @@ fn options_from(cli: &Cli, preselect: Option<String>) -> Options {
         no_lsp: cli.no_lsp,
         preselect,
         sync_scan: false,
+        save_state: true,
     }
 }
 

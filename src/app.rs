@@ -54,6 +54,8 @@ pub struct Options {
     pub preselect: Option<String>,
     /// Run the initial scan inline (tests).
     pub sync_scan: bool,
+    /// Write `state.toml` (off in tests).
+    pub save_state: bool,
 }
 
 /// HEAD content of one path, with its line index and highlight cache.
@@ -200,6 +202,12 @@ pub struct App {
     pub tx: UnboundedSender<Msg>,
     pub scanned: bool,
     pub suspend: bool,
+    /// Help overlay open, with its scroll offset.
+    pub help: Option<usize>,
+    /// Highlighted entry in the directory view.
+    pub dir_cursor: usize,
+    /// Dragging the tree divider.
+    pub dragging_divider: bool,
 }
 
 pub const FLASH: Duration = Duration::from_millis(1600);
@@ -280,7 +288,14 @@ impl App {
             tx,
             scanned: false,
             suspend: false,
+            help: None,
+            dir_cursor: 0,
+            dragging_divider: false,
         };
+        tracing::debug!("startup size {:?}", app.size);
+        if app.layout().narrow {
+            app.focus = Focus::Diff;
+        }
         app.refresh_visible();
         if app.opts.sync_scan {
             let r = status::scan(&app.root).map_err(|e| e.to_string());
@@ -498,6 +513,7 @@ impl App {
             self.selected = Some(id);
             self.scroll_y = 0;
             self.scroll_x = 0;
+            self.dir_cursor = 0;
             self.view_dirty = true;
         }
         self.ensure_selection_visible();
@@ -813,6 +829,7 @@ impl App {
     pub fn update(&mut self, msg: Msg) {
         match msg {
             Msg::Key(k) => {
+                tracing::trace!("key {:?} {:?} {:?}", k.code, k.modifiers, k.kind);
                 if k.kind != KeyEventKind::Release {
                     self.on_key(k);
                     self.needs_render = true;
@@ -821,8 +838,12 @@ impl App {
             Msg::Mouse(m) => self.on_mouse(m),
             Msg::Paste(_) => {}
             Msg::Resize(w, h) => {
+                tracing::debug!("resize {w}x{h}");
                 self.size = (w, h);
                 self.view_dirty = true;
+                if !self.tree_shown() {
+                    self.focus = Focus::Diff;
+                }
                 self.ensure_selection_visible();
                 self.needs_render = true;
             }
@@ -860,11 +881,16 @@ impl App {
         self.needs_render = true;
     }
 
-    fn on_mouse(&mut self, _m: MouseEvent) {}
-
     fn on_key(&mut self, k: KeyEvent) {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let alt = k.modifiers.contains(KeyModifiers::ALT);
+        if self.help.is_some() {
+            self.on_help_key(k);
+            return;
+        }
+        if self.on_modal_key(k) {
+            return;
+        }
         // Global keys.
         match k.code {
             KeyCode::Char('c') if ctrl => {
@@ -886,10 +912,6 @@ impl App {
                 }
                 return;
             }
-            KeyCode::Char('q') if !ctrl && !alt => {
-                self.request_quit();
-                return;
-            }
             KeyCode::Tab => {
                 if self.tree_shown() {
                     self.focus = match self.focus {
@@ -899,15 +921,69 @@ impl App {
                 }
                 return;
             }
-            KeyCode::Char('t') if !ctrl && !alt => {
-                self.toggle_tree();
+            _ => {}
+        }
+        if !ctrl
+            && !alt
+            && let KeyCode::Char(c) = k.code
+        {
+            let handled = match c {
+                'q' => {
+                    self.request_quit();
+                    true
+                }
+                't' => {
+                    self.toggle_tree();
+                    true
+                }
+                'f' => {
+                    self.toggle_filter();
+                    true
+                }
+                's' => {
+                    self.toggle_view();
+                    true
+                }
+                'w' => {
+                    self.toggle_watch();
+                    true
+                }
+                'n' => {
+                    self.goto_changed_file(true);
+                    true
+                }
+                'N' => {
+                    self.goto_changed_file(false);
+                    true
+                }
+                '?' => {
+                    self.help = Some(0);
+                    true
+                }
+                _ => false,
+            };
+            if handled {
                 return;
             }
-            _ => {}
         }
         match self.focus {
             Focus::Tree => self.on_tree_key(k),
             Focus::Diff => self.on_diff_key(k),
+        }
+    }
+
+    fn on_help_key(&mut self, k: KeyEvent) {
+        let scroll = self.help.unwrap_or(0);
+        match k.code {
+            KeyCode::Esc | KeyCode::Char('?') | KeyCode::Char('q') | KeyCode::Enter => {
+                self.help = None
+            }
+            KeyCode::Down | KeyCode::Char('j') => self.help = Some(scroll + 1),
+            KeyCode::Up | KeyCode::Char('k') => self.help = Some(scroll.saturating_sub(1)),
+            KeyCode::PageDown | KeyCode::Char(' ') => self.help = Some(scroll + 10),
+            KeyCode::PageUp => self.help = Some(scroll.saturating_sub(10)),
+            KeyCode::Home => self.help = Some(0),
+            _ => {}
         }
     }
 
@@ -965,6 +1041,26 @@ impl App {
     fn on_diff_key(&mut self, k: KeyEvent) {
         self.ensure_view();
         let page = ((self.diff_rows_height() as f32) * 0.8).max(1.0) as isize;
+        if let Some(n) = self.dir_entries().map(|e| e.len()) {
+            match k.code {
+                KeyCode::Up | KeyCode::Char('k') => {
+                    self.dir_cursor = self.dir_cursor.saturating_sub(1);
+                    return;
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    self.dir_cursor = (self.dir_cursor + 1).min(n.saturating_sub(1));
+                    return;
+                }
+                KeyCode::Enter => {
+                    if let Some(p) = self.dir_entries().and_then(|e| e.get(self.dir_cursor)) {
+                        let p = p.clone();
+                        self.open_dir_entry(&p);
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
         match k.code {
             KeyCode::Up | KeyCode::Char('k') => self.scroll_by(-1),
             KeyCode::Down | KeyCode::Char('j') => self.scroll_by(1),
@@ -974,7 +1070,9 @@ impl App {
             KeyCode::End => self.scroll_y = self.max_scroll(),
             KeyCode::Left => self.scroll_x = self.scroll_x.saturating_sub(4),
             KeyCode::Right => self.scroll_x += 4,
-            _ => {}
+            KeyCode::Char(']') => self.next_change(),
+            KeyCode::Char('[') => self.prev_change(),
+            _ => self.on_diff_key_extra(k),
         }
     }
 
@@ -985,7 +1083,33 @@ impl App {
     }
 
     /// Persist state and stop background work.
-    pub fn shutdown(&mut self) {}
+    pub fn shutdown(&mut self) {
+        self.state.tree_width = Some(self.tree_width);
+        self.state.filter = Some(self.filter);
+        self.state.view = Some(self.view_mode);
+        self.save_state();
+    }
+
+    // Hooks filled in by later milestones.
+    pub fn toggle_watch(&mut self) {}
+    pub fn on_modal_key(&mut self, _k: KeyEvent) -> bool {
+        false
+    }
+    pub fn on_diff_key_extra(&mut self, _k: KeyEvent) {}
+    pub fn leave_edit_mode(&mut self) {}
+    pub fn mouse_down_popup(&mut self, _x: u16, _y: u16, _m: KeyModifiers) -> bool {
+        false
+    }
+    pub fn click_diff(&mut self, _x: u16, _y: u16, _m: KeyModifiers) {
+        self.focus = Focus::Diff;
+    }
+    pub fn drag_diff(&mut self, _x: u16, _y: u16) {}
+    pub fn mouse_up(&mut self) {}
+    pub fn scroll_popup(&mut self, _up: bool) -> bool {
+        false
+    }
+    pub fn mouse_moved(&mut self, _x: u16, _y: u16) {}
+    pub fn render_popups(&mut self, _buf: &mut ratatui::buffer::Buffer, _area: Rect) {}
 
     /// Called after each batch of messages, before rendering.
     pub fn after_batch(&mut self) {
