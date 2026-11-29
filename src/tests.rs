@@ -920,3 +920,300 @@ mod m3 {
         assert!(!h.app.files.contains_key("ignored.log"));
     }
 }
+
+mod m4 {
+    use super::*;
+    use crate::git::status::Status;
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    fn click(h: &mut Harness, x: u16, y: u16) {
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind: MouseEventKind::Up(MouseButton::Left),
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+
+    /// Screen cell (column, row) where `needle` starts.
+    fn cell_of(screen: &str, needle: &str) -> (u16, u16) {
+        for (y, l) in screen.lines().enumerate() {
+            let chars: Vec<char> = l.chars().collect();
+            let n: Vec<char> = needle.chars().collect();
+            if let Some(x) = (0..chars.len()).find(|&i| chars[i..].starts_with(&n)) {
+                return (x as u16, y as u16);
+            }
+        }
+        panic!("{needle} not on screen");
+    }
+
+    fn ctrl(h: &mut Harness, c: char) {
+        h.key_mod(KeyCode::Char(c), KeyModifiers::CONTROL);
+    }
+
+    fn text(h: &Harness, p: &str) -> String {
+        h.app.buffers[p].rope.to_string()
+    }
+
+    /// Edit mode in main.go, cursor at the end of line 3 (`import (`).
+    fn edit_main(h: &mut Harness) {
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        assert!(h.app.editing);
+        h.key(KeyCode::Down);
+        h.key(KeyCode::Down);
+        h.key(KeyCode::End);
+    }
+
+    #[test]
+    fn snapshots_dirty_buffer() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let (_r, mut h) = Harness::fixture(w, ht);
+            edit_main(&mut h);
+            h.key(KeyCode::Enter);
+            h.chars("// hello");
+            let s = h.draw();
+            assert!(s.contains("modified ●"));
+            assert!(s.contains("Ln 4, Col 9"));
+            insta::assert_snapshot!(format!("dirty_buffer_{w}x{ht}"), s);
+        }
+    }
+
+    #[test]
+    fn snapshots_conflict_banner() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let (r, mut h) = Harness::fixture(w, ht);
+            edit_main(&mut h);
+            h.chars(" // mine");
+            r.write("cmd/quickdiff/main.go", "package main\n// theirs\n");
+            h.fs_changed(&["cmd/quickdiff/main.go"]);
+            h.key(KeyCode::Esc);
+            let s = h.draw();
+            assert!(s.contains("File changed on disk — [r]eload  [k]eep mine"));
+            insta::assert_snapshot!(format!("conflict_banner_{w}x{ht}"), s);
+            h.chars("k");
+            assert!(!h.draw().contains("File changed on disk"));
+            assert!(text(&h, "cmd/quickdiff/main.go").contains("import ( // mine"));
+        }
+    }
+
+    #[test]
+    fn live_diff_and_counts_follow_typing() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        edit_main(&mut h);
+        assert_eq!(h.app.files["cmd/quickdiff/main.go"].add, 3);
+        h.key(KeyCode::Enter);
+        h.chars("x");
+        let s = h.draw();
+        assert!(s.contains("         4  + x"), "{s}");
+        assert_eq!(h.app.files["cmd/quickdiff/main.go"].add, 4);
+        assert!(bar(&s).contains("+19 −9"), "{}", bar(&s));
+        // editing a clean file turns it M, and undoing makes it clean again
+        h.key(KeyCode::Esc);
+        h.select("go.mod");
+        h.draw();
+        h.chars("e");
+        h.chars("z");
+        h.draw();
+        assert_eq!(h.app.files["go.mod"].status, Status::Modified);
+        assert_eq!(h.app.changed_counter(), (Some(8), 8));
+        ctrl(&mut h, 'z');
+        h.draw();
+        assert_eq!(h.app.files["go.mod"].status, Status::Clean);
+        assert!(!h.app.buffers["go.mod"].dirty);
+    }
+
+    #[test]
+    fn save_writes_atomically_and_clears_dirty() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        edit_main(&mut h);
+        h.chars(" // saved");
+        ctrl(&mut h, 's');
+        assert!(!h.app.buffers["cmd/quickdiff/main.go"].dirty);
+        let disk = std::fs::read_to_string(r.path().join("cmd/quickdiff/main.go")).unwrap();
+        assert!(disk.contains("import ( // saved\n"));
+        // the watcher event for our own save doesn't flash or conflict
+        h.fs_changed(&["cmd/quickdiff/main.go"]);
+        assert!(!h.app.flashes.contains_key("cmd/quickdiff/main.go"));
+        assert!(!h.app.buffers["cmd/quickdiff/main.go"].conflict);
+    }
+
+    #[test]
+    fn vertical_movement_keeps_goal_column_and_skips_deletions() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        for _ in 0..9 {
+            h.key(KeyCode::Down);
+        }
+        // line 10 "func main() {"; go to col 6
+        assert_eq!(h.app.edit_position(), Some((10, 1)));
+        for _ in 0..6 {
+            h.key(KeyCode::Right);
+        }
+        h.key(KeyCode::Down);
+        // new line 11 is "\targs := …" (the two − rows are skipped); display col 7
+        assert_eq!(h.app.edit_position(), Some((11, 7)));
+        h.key(KeyCode::Up);
+        assert_eq!(h.app.edit_position(), Some((10, 7)));
+    }
+
+    #[test]
+    fn mouse_word_and_line_selection_and_drag() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let s = h.draw();
+        let (x, y) = cell_of(&s, "func main()");
+        let x = x + 6; // on "main"
+        click(&mut h, x, y);
+        assert!(h.app.editing);
+        click(&mut h, x, y);
+        let b = &h.app.buffers["cmd/quickdiff/main.go"];
+        assert_eq!(b.selected_text().as_deref(), Some("main"));
+        click(&mut h, x, y);
+        let b = &h.app.buffers["cmd/quickdiff/main.go"];
+        assert_eq!(b.selected_text().as_deref(), Some("func main() {\n"));
+        // drag from "func" to the end of the line
+        std::thread::sleep(std::time::Duration::from_millis(450));
+        click(&mut h, x - 5, y);
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: x - 5,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind: MouseEventKind::Drag(MouseButton::Left),
+            column: x + 20,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+        let b = &h.app.buffers["cmd/quickdiff/main.go"];
+        assert_eq!(b.selected_text().as_deref(), Some("func main() {"));
+    }
+
+    #[test]
+    fn copy_cut_paste_with_internal_register() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.app.arboard_failed = true;
+        edit_main(&mut h);
+        h.key_mod(KeyCode::Home, KeyModifiers::SHIFT);
+        ctrl(&mut h, 'c');
+        assert_eq!(h.app.clipboard, "import (");
+        assert!(h.app.osc_out.iter().any(|s| s.starts_with("\x1b]52;c;")));
+        h.key(KeyCode::End);
+        h.key(KeyCode::Enter);
+        ctrl(&mut h, 'v');
+        assert!(text(&h, "cmd/quickdiff/main.go").contains("import (\nimport (\n"));
+        // cut with no selection takes the whole line
+        ctrl(&mut h, 'x');
+        assert_eq!(h.app.clipboard, "import (\n");
+        assert!(!text(&h, "cmd/quickdiff/main.go").contains("import (\nimport ("));
+        ctrl(&mut h, 'a');
+        assert_eq!(
+            h.app.buffers["cmd/quickdiff/main.go"]
+                .selected_text()
+                .unwrap()
+                .len(),
+            text(&h, "cmd/quickdiff/main.go").len()
+        );
+    }
+
+    #[test]
+    fn selection_is_drawn() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        edit_main(&mut h);
+        h.key_mod(KeyCode::Home, KeyModifiers::SHIFT);
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = t.backend().buffer();
+        let g = h.app.geom.unwrap();
+        // line 3 is on screen row 3 (title + 2 rows)
+        assert_eq!(b[(g.code_x, 3)].bg, h.app.theme.sel_on_cur);
+        assert_eq!(b[(g.code_x + 20, 3)].bg, h.app.theme.sel_dim);
+    }
+
+    #[test]
+    fn read_only_cases_toast() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.select("internal/ui/help.go");
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        assert!(!h.app.editing);
+        assert!(bar(&h.draw()).contains("deleted file — can't edit"));
+        h.select("internal");
+        h.chars("e");
+        assert!(!h.app.editing);
+    }
+
+    #[test]
+    fn empty_file_is_editable() {
+        let r = TestRepo::new(&[("a.txt", "x\n")], &[("empty.txt", Some(""))]);
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.select("empty.txt");
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        assert!(h.app.editing);
+        h.chars("hi");
+        let s = h.draw();
+        assert!(s.contains("         1  + hi"), "{s}");
+    }
+
+    #[test]
+    fn quit_dialog_flow() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        edit_main(&mut h);
+        h.chars("!");
+        h.key(KeyCode::Esc);
+        h.chars("q");
+        assert!(!h.app.quit);
+        assert!(h.draw().contains("Unsaved changes in 1 file."));
+        h.chars("c");
+        assert!(h.app.dialog.is_none() && !h.app.quit);
+        h.chars("q");
+        h.chars("d");
+        assert!(h.app.quit);
+    }
+
+    #[test]
+    fn ctrl_shift_z_redoes() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        edit_main(&mut h);
+        h.chars("abc");
+        ctrl(&mut h, 'z');
+        assert!(!text(&h, "cmd/quickdiff/main.go").contains("abc"));
+        h.key_mod(
+            KeyCode::Char('z'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        );
+        assert!(text(&h, "cmd/quickdiff/main.go").contains("import (abc"));
+    }
+
+    #[test]
+    fn split_view_edits_the_right_side() {
+        let repo = TestRepo::fixture();
+        let opts = Options {
+            view: Some(crate::config::ViewMode::Split),
+            ..Options::default()
+        };
+        let mut h = Harness::new(&repo, Config::default(), opts, 120, 40);
+        let s = h.draw();
+        let g = h.app.geom.unwrap();
+        assert!(g.side_x > 60, "editable side is the right half");
+        // clicking the left half does nothing
+        let y = s.lines().position(|l| l.contains("func main()")).unwrap() as u16;
+        click(&mut h, 45, y);
+        assert!(!h.app.editing);
+        click(&mut h, g.code_x + 2, y);
+        assert_eq!(h.app.edit_position(), Some((10, 3)));
+    }
+}

@@ -1,0 +1,44 @@
+---
+source: src/tests.rs
+expression: s
+---
+ Files  all [f]                   │ cmd/quickdiff/main.go  modified ●                                +4 −3  unified [s]
+ ▾ cmd/                        •1 │ File changed on disk — [r]eload  [k]eep mine
+ │ ▾ quickdiff/                •1 │    1    1    package main
+ │ │   main.go                 M● │    2    2
+ ▾ internal/                   •6 │    3       − import (
+ │ ▾ diff/                     •1 │         3  + import ( // mine
+ │ │   hunk.go                  A │    4    4        "fmt"
+ │ │   parser.go                  │    5    5        "os"
+ │ ▾ git/                      •1 │    6    6
+ │ │   status.go                  │    7    7        "example.com/quickdiff/internal/ui"
+ │ │   watch.go                 A │    8    8    )
+ │ ▾ tree/                     •2 │    9    9
+ │ │   node.go                    │   10   10    func main() {
+ │ │   tree.go                  M │   11       −     if err := ui.Run(os.Args[1:]); err != nil {
+ │ │   tree_test.go             A │   12       −         fmt.Fprintln(os.Stderr, err)
+ │ ▾ ui/                       •2 │        11  +     args := os.Args[1:]
+ │ │   help.go                  D │        12  +     if err := ui.Run(args); err != nil {
+ │ │   keys.go                    │        13  +         fmt.Fprintln(os.Stderr, "quickdiff:", err)
+ │ │   model.go                 M │   13   14            os.Exit(1)
+   .gitignore                     │   14   15        }
+   go.mod                         │   15   16    }
+   Makefile                       │
+   README.md                      │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+──────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────
+ ◧  ⎇ main  1/7 changed  +19 −10                                                                                   ▲  ▼
