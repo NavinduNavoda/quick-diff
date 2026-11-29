@@ -114,3 +114,18 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 
 ## §12 State
 - [x] `$XDG_STATE_HOME/quickdiff/state.toml` stores the tree width and the last filter and view [m2]
+
+## §6.4 / §10 Live watching
+- [x] Repo root watched recursively with notify; debounced at 80 ms (notify-debouncer-full) [m3]
+- [x] `.git/` ignored except `HEAD`, `index`, `refs/**` (and `packed-refs`); a change there reloads HEAD and recomputes everything [m3]
+- [x] Gitignored paths skipped [m3]
+- [x] Per changed path: re-read, recompute status and diff, flash, expand ancestors, update counters, handle the buffer [m3]
+- [x] Flash: row bg accent_800 for 1.6 s, then back to normal (cleared on `Tick`) [m3]
+- [x] A change inside a collapsed directory expands its ancestors [m3]
+- [x] New files appear with `A`; deleted tracked files get `D`; deleted untracked files disappear [m3]
+- [x] New directories are picked up (a full rescan runs for directory events) [m3]
+- [x] Clean buffer changed on disk: reloaded silently, cursor line/col kept (clamped) [m3]
+- [x] Dirty buffer changed on disk: buffer kept and marked as a conflict (banner wired up in m4) [m3]
+- [x] `w` pauses/resumes watching with only a toast (`watching paused` / `watching resumed`); resuming catches up [m3]
+- [x] `--no-watch` disables the watcher [m3]
+- [x] Toasts: dim, just left of the right group, for 2 s [m3]

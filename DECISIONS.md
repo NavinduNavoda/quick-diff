@@ -30,3 +30,11 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Directory view:** the diff title shows the directory path and its changed-file totals. `↑`/`↓` move a highlighted entry when the diff pane is focused, and `Enter` opens it (selects it in the tree and focuses the diff).
 - **Help overlay** is scrollable (`j`/`k`, `PgUp`/`PgDn`) and closes on `Esc`, `?`, `q` or `Enter`. It stays above the bottom bar.
 - **Dependencies are optimized in the dev profile** (`[profile.dev.package."*"] opt-level = 3`). Unoptimized syntect/fancy-regex took ~2 s to compile the Markdown grammar on first use, which made the debug build (used by the e2e suite) stall.
+
+## Milestone 3
+- **Watcher thread:** adding inotify watches walks the whole tree (including big ignored dirs like `target/`), so it runs on its own thread. When it's up it sends `WatchReady`, and the app runs one catch-up rescan so nothing that changed in the meantime is missed.
+- **Filtering on the debouncer thread:** read-only access events and gitignored paths are dropped before they reach the UI, so a `cargo build` writing thousands of ignored files doesn't wake the app.
+- **What flashes:** a path flashes when its content hash differs from what the app last saw, or its status/counts changed. Saving a file from quickdiff (disk content equal to the buffer's) never flashes. Rescans (HEAD moved, directory events, resume, watcher catch-up) flash every file whose status or counts changed.
+- **Resuming with `w`** reloads clean buffers from disk and rescans, so edits made while paused show up at once.
+- **Untracked file deleted while its buffer is dirty:** the buffer is kept (marked as a conflict) and the file stays in the tree as added, so unsaved work is never dropped.
+- **Rescans are serialized:** one scan at a time, and a request that arrives during a scan queues exactly one more.
