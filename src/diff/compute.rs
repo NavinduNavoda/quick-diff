@@ -253,22 +253,28 @@ pub fn is_section_start(line: &str) -> bool {
         return true;
     }
     // C-family definitions: an unindented line with a call-like signature that
-    // isn't a statement or a preprocessor line.
+    // isn't a statement, an import or a preprocessor line.
+    const NOT_DEFS: &[&str] = &[
+        "import", "package", "use", "from", "include", "var", "let", "const", "return", "if",
+        "for", "while", "else", "switch", "case", "do", "try", "catch", "defer", "go", "select",
+        "goto", "require", "print", "println",
+    ];
     let unindented = !line.starts_with([' ', '\t']);
     let ident_start = t
         .chars()
         .next()
         .is_some_and(|c| c.is_alphabetic() || c == '_');
+    let first_word = t
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .next()
+        .unwrap_or("");
     unindented
         && ident_start
+        && !NOT_DEFS.contains(&first_word)
         && t.contains('(')
+        && t.contains(')')
         && !t.ends_with(';')
         && !t.ends_with(',')
-        && !t.starts_with("return")
-        && !t.starts_with("if")
-        && !t.starts_with("for")
-        && !t.starts_with("while")
-        && !t.starts_with("else")
 }
 
 #[cfg(test)]
@@ -380,6 +386,9 @@ mod tests {
             "\tfoo(bar)",
             "// fn comment",
             "if (x) {",
+            "import (",
+            "package main",
+            "var x = foo()",
         ] {
             assert!(!is_section_start(l), "{l}");
         }
