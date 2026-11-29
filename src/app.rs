@@ -29,7 +29,14 @@ pub enum Msg {
     Mouse(MouseEvent),
     Paste(String),
     Resize(u16, u16),
-    FsChanged(Vec<PathBuf>),
+    /// Repo-relative working-tree paths that changed on disk.
+    FsChanged(Vec<String>),
+    /// `.git/HEAD`, `.git/index` or a ref changed: HEAD may have moved.
+    HeadChanged,
+    /// The watcher couldn't start.
+    WatchFailed(String),
+    /// The watcher is up.
+    WatchReady,
     ScanDone(Box<Result<ScanResult, String>>),
     Tick,
     DebouncedDiff(String),
@@ -208,6 +215,16 @@ pub struct App {
     pub dir_cursor: usize,
     /// Dragging the tree divider.
     pub dragging_divider: bool,
+    /// File watching is on (not paused with `w`).
+    pub watching: bool,
+    pub watcher: Option<crate::watch::Watcher>,
+    /// Hash of each file's content as last seen on disk.
+    pub work_hash: HashMap<String, u64>,
+    /// Flash files whose status changes in the next scan.
+    pub flash_on_scan: bool,
+    pub scan_in_flight: bool,
+    pub rescan_pending: bool,
+    pub watch_ready: bool,
 }
 
 pub const FLASH: Duration = Duration::from_millis(1600);
@@ -291,6 +308,13 @@ impl App {
             help: None,
             dir_cursor: 0,
             dragging_divider: false,
+            watching: true,
+            watcher: None,
+            work_hash: HashMap::new(),
+            flash_on_scan: false,
+            scan_in_flight: false,
+            rescan_pending: false,
+            watch_ready: false,
         };
         tracing::debug!("startup size {:?}", app.size);
         if app.layout().narrow {
@@ -301,8 +325,10 @@ impl App {
             let r = status::scan(&app.root).map_err(|e| e.to_string());
             app.apply_scan(r);
         } else {
+            app.scan_in_flight = true;
             app.start_scan();
         }
+        app.start_watcher();
         app
     }
 
@@ -347,8 +373,19 @@ impl App {
                 return;
             }
         };
+        self.scan_in_flight = false;
+        if self.rescan_pending {
+            self.rescan_pending = false;
+            self.request_rescan();
+        }
         let first = !self.scanned;
         self.scanned = true;
+        let flash = std::mem::take(&mut self.flash_on_scan) && !first;
+        let old_files: HashMap<String, FileInfo> = if flash {
+            self.files.clone().into_iter().collect()
+        } else {
+            HashMap::new()
+        };
         let head_moved = scan.head_tree != self.head_tree;
         self.branch = scan.branch;
         self.head_tree = scan.head_tree;
@@ -356,7 +393,6 @@ impl App {
             self.heads.clear();
             self.diffs.clear();
         }
-        let selected_path = self.selected.map(|id| self.tree.nodes[id].path.clone());
         let mut files: BTreeMap<String, FileInfo> = BTreeMap::new();
         for f in &scan.files {
             let mut info = FileInfo::clean();
@@ -401,25 +437,46 @@ impl App {
                 self.tree.expand_ancestors(id);
                 self.selected = Some(id);
             }
-        } else if let Some(p) = selected_path {
-            self.selected = self.tree.get(&p);
+        }
+        if flash {
+            self.flash_scan_changes(&old_files);
         }
         self.refresh_visible();
         self.ensure_selection_visible();
         self.view_dirty = true;
     }
 
-    fn rebuild_tree(&mut self) {
+    /// Rebuild the tree from `files`, keeping expansion and the selection
+    /// (by path; a vanished selection moves to the row that took its place).
+    pub fn rebuild_tree(&mut self) {
+        let sel_path = self.selected.map(|id| self.tree.nodes[id].path.clone());
+        let sel_row = self
+            .selected
+            .and_then(|s| self.visible.iter().position(|&v| v == s));
         let mut t = FileTree::build(self.files.iter().map(|(p, i)| (p.as_str(), i.submodule)));
         t.copy_expansion(&self.tree);
+        self.tree = t;
+        self.recount_changes();
+        self.selected = sel_path.and_then(|p| self.tree.get(&p));
+        self.refresh_visible();
+        if self.selected.is_none()
+            && let Some(row) = sel_row
+            && !self.visible.is_empty()
+        {
+            self.selected = Some(self.visible[row.min(self.visible.len() - 1)]);
+        }
+        self.view_dirty = true;
+    }
+
+    /// Recompute the per-directory change counts.
+    pub fn recount_changes(&mut self) {
         let changed: HashSet<String> = self
             .files
             .iter()
             .filter(|(_, i)| i.status.changed())
             .map(|(p, _)| p.clone())
             .collect();
-        t.set_changes(&changed);
-        self.tree = t;
+        self.tree.set_changes(&changed);
     }
 
     /// HEAD content of a path as text (None when not in HEAD or binary).
@@ -633,6 +690,8 @@ impl App {
         let disk = String::from_utf8_lossy(&bytes).into_owned();
         let head = self.head_text(rel);
         let b = Buffer::new(rel, &disk, head.as_deref());
+        self.work_hash
+            .insert(rel.to_string(), crate::live::content_hash(Some(&bytes)));
         self.buffers.insert(rel.to_string(), b);
         true
     }
@@ -847,7 +906,14 @@ impl App {
                 self.ensure_selection_visible();
                 self.needs_render = true;
             }
-            Msg::FsChanged(_) => {}
+            Msg::FsChanged(paths) => self.on_fs_changed(paths),
+            Msg::HeadChanged => self.on_head_changed(),
+            Msg::WatchReady => {
+                self.watch_ready = true;
+                self.flash_on_scan = true;
+                self.request_rescan();
+            }
+            Msg::WatchFailed(e) => self.show_toast(&format!("watching failed: {e}")),
             Msg::ScanDone(r) => {
                 self.apply_scan(*r);
                 self.needs_render = true;
@@ -1091,7 +1157,6 @@ impl App {
     }
 
     // Hooks filled in by later milestones.
-    pub fn toggle_watch(&mut self) {}
     pub fn on_modal_key(&mut self, _k: KeyEvent) -> bool {
         false
     }

@@ -8,11 +8,13 @@ mod diff;
 mod editor;
 mod filetree;
 mod git;
+mod live;
 mod nav;
 mod syntax;
 mod term;
 mod theme;
 mod ui;
+mod watch;
 
 #[cfg(test)]
 mod tests;
