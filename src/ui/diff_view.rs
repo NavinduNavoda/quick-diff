@@ -253,6 +253,15 @@ fn render_dir(app: &mut App, buf: &mut Buffer, body: Rect, node: usize, entries:
                 put(buf, body.x + 1, y, msg, fg(t.dim), body.right());
             }
             Some(p) => {
+                let idx = app.scroll_y + i - 1;
+                if idx == app.dir_cursor {
+                    let bg = if app.focus == Focus::Diff {
+                        t.accent_900
+                    } else {
+                        t.sel_dim
+                    };
+                    set_bg(buf, Rect::new(body.x, y, body.width, 1), bg);
+                }
                 let info = app
                     .files
                     .get(*p)

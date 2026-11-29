@@ -690,6 +690,20 @@ mod m2 {
     }
 
     #[test]
+    fn directory_cursor_is_highlighted() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.select("internal");
+        h.key(KeyCode::Tab);
+        h.key(KeyCode::Down);
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = t.backend().buffer();
+        // row 0 title, row 1 the dim line, rows 2.. entries; entry 1 is selected
+        assert_eq!(b[(40, 3)].bg, h.app.theme.accent_900);
+        assert_ne!(b[(40, 2)].bg, h.app.theme.accent_900);
+    }
+
+    #[test]
     fn help_overlay_opens_and_closes() {
         let (_r, mut h) = Harness::fixture(120, 40);
         h.chars("?");
