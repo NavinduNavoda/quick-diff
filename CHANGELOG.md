@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0](https://github.com/NavinduNavoda/quick-diff/compare/v0.2.0...v0.3.0) (2026-11-30)
+
+
+### Features
+
+* **terminal:** add an integrated terminal panel on ctrl+j ([5443db5](https://github.com/NavinduNavoda/quick-diff/commit/5443db5b1f6b5c80c5f13fc0c47771bcedb3f779))
+* **theme:** add a ctrl+t theme picker with One Dark, Night Owl and GitHub Dark ([0f9cd79](https://github.com/NavinduNavoda/quick-diff/commit/0f9cd79ca93eee86fcc6d07a98b64889b1677707))
+* **theme:** add a ctrl+t theme picker with One Dark, Night Owl and GitHub Dark ([6abb0bd](https://github.com/NavinduNavoda/quick-diff/commit/6abb0bde55b29e595e877d75fafe42d4856f571c))
+* **tree:** create, rename and delete files and folders from the tree ([93700ad](https://github.com/NavinduNavoda/quick-diff/commit/93700ad781e41db5958c10ffd969a1a65c75f0bf))
+
 ## [0.2.0](https://github.com/NavinduNavoda/quick-diff/compare/v0.1.0...v0.2.0) (2026-11-30)
 
 
