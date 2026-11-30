@@ -1217,3 +1217,114 @@ mod m4 {
         assert_eq!(h.app.edit_position(), Some((10, 3)));
     }
 }
+
+mod m5 {
+    use super::*;
+    use crate::lsp::convert::Encoding;
+    use crate::lsp_app::Diag;
+
+    fn diag(line: u32, sc: u32, ec: u32, severity: u8) -> Diag {
+        Diag {
+            sl: line,
+            sc,
+            el: line,
+            ec,
+            severity,
+            message: "something is wrong".into(),
+            enc: Encoding::Utf16,
+        }
+    }
+
+    #[test]
+    fn diagnostics_marker_underline_counts_and_tree() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let p = "cmd/quickdiff/main.go".to_string();
+        // line 10 (0-based 9) is "func main() {"
+        h.app
+            .lsp
+            .diags
+            .insert(p.clone(), vec![diag(9, 5, 9, 1), diag(2, 0, 6, 2)]);
+        assert_eq!(h.app.diag_counts(), (1, 1));
+        assert!(h.app.has_errors(&p));
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = t.backend().buffer().clone();
+        let s = buffer_text(&b);
+        assert!(bar(&s).contains("✖ 1  ⚠ 1"), "{}", bar(&s));
+        let y = s.lines().position(|l| l.contains("func main()")).unwrap() as u16;
+        let g = h.app.geom.unwrap();
+        // marker replaces the left space of the new line-number column
+        let new_col = g.code_x - 1 - 3 - 5;
+        assert_eq!(b[(new_col, y)].symbol(), "●");
+        assert_eq!(b[(new_col, y)].fg, h.app.theme.del);
+        // "main" (chars 5..9) is undercurled, "func" isn't
+        assert!(
+            b[(g.code_x + 5, y)]
+                .modifier
+                .contains(crate::backend::UNDERCURL)
+        );
+        assert!(
+            !b[(g.code_x + 1, y)]
+                .modifier
+                .contains(crate::backend::UNDERCURL)
+        );
+        // the tree letter turns red
+        let ty = s
+            .lines()
+            .position(|l| l.contains("main.go") && l.contains(" M "))
+            .unwrap() as u16;
+        assert_eq!(b[(32, ty)].symbol(), "M");
+        assert_eq!(b[(32, ty)].fg, h.app.theme.del);
+    }
+
+    #[test]
+    fn diagnostic_popup_under_cursor() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.app
+            .lsp
+            .diags
+            .insert("cmd/quickdiff/main.go".into(), vec![diag(9, 5, 9, 1)]);
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        for _ in 0..9 {
+            h.key(KeyCode::Down);
+        }
+        for _ in 0..6 {
+            h.key(KeyCode::Right);
+        }
+        let s = h.draw();
+        assert!(s.contains("✖ something is wrong"), "{s}");
+        h.key(KeyCode::Home);
+        assert!(!h.draw().contains("something is wrong"));
+    }
+
+    #[test]
+    fn utf16_diagnostic_columns() {
+        let r = TestRepo::new(&[("a.go", "x\n")], &[("a.go", Some("s := \"😀\" + BAD\n"))]);
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        // utf-16: the emoji is 2 units; "BAD" starts at char 11 = utf-16 col 12
+        h.app
+            .lsp
+            .diags
+            .insert("a.go".into(), vec![diag(0, 12, 15, 1)]);
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = t.backend().buffer().clone();
+        let g = h.app.geom.unwrap();
+        let s = buffer_text(&b);
+        let y = s.lines().position(|l| l.contains("BAD")).unwrap() as u16;
+        // display col of "B": 'x'.. "s := \"" is 6, emoji 2 wide, then "\" + " 4 → 12
+        assert_eq!(b[(g.code_x + 12, y)].symbol(), "B");
+        assert!(
+            b[(g.code_x + 12, y)]
+                .modifier
+                .contains(crate::backend::UNDERCURL)
+        );
+        assert!(
+            !b[(g.code_x + 11, y)]
+                .modifier
+                .contains(crate::backend::UNDERCURL)
+        );
+    }
+}
