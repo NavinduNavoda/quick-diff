@@ -228,3 +228,6 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 ## File-tree icons (added after v0.3.1)
 - [x] Folder icons (closed and open) and per-file-type icons (≈200 types), with an unknown-file icon
 - [x] Ctrl+K icon-set picker: None (default), Symbols, Emoji; remembered; `icon_theme` config key
+
+## Ctrl+hover link (added after v0.3.1)
+- [x] Holding Ctrl over an identifier underlines it like a link before Ctrl+click go to definition

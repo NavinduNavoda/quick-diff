@@ -84,7 +84,7 @@ Press `?` inside `qd` for the full list.
 | `Ctrl+S` | Save |
 | `Ctrl+Space` | Completion |
 | `Ctrl+K` | Hover (and the full diagnostic message) |
-| `F12`, `Ctrl+click` | Go to definition |
+| `F12`, `Ctrl+click` | Go to definition (holding `Ctrl` over an identifier underlines it first) |
 | `Ctrl+O` | Jump back |
 | `Esc` | Close the popup, or leave edit mode |
 

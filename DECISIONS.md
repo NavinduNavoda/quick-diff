@@ -123,3 +123,8 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Emoji:** 📁/📂 folders, mascots where a language has one (🦀 Rust, 🐹 Go, 🐍 Python, ☕ Java, 💎 Ruby, 🐘 PHP/Gradle, 🌙 Lua…), color badges for others (🟨 JS, 🟦 TS, 🔵 C, 🟣 C++…), kind icons otherwise, 📄 unknown. Every icon is a single code point with default emoji presentation (two columns); emoji needing a variation selector (⚙️, 🖼️…) are avoided because terminals disagree on their width.
 - **Both sets match the same way:** exact file name, test-file patterns, compound extensions, then about 200 extensions.
 - **Tests read screens by column:** `buffer_text` skips the hidden half of two-column characters (as a terminal does), and the e2e helpers use `cells()` so indexes match screen columns.
+
+## Ctrl+hover link underline (after v0.3.1)
+- **Holding Ctrl while moving the mouse over an identifier** underlines it in the link color (`accent_300`), like VS Code before a Ctrl+click go to definition. It works in read and edit mode, on editable rows only (a `−` row has no definition target), and only when the file has a language server.
+- **Terminals report Ctrl only with mouse events**, so the underline updates when the mouse moves: moving without Ctrl, any key or any click clears it. Releasing Ctrl without moving can't be detected.
+- While the link is shown, the mouse-hover popup stays closed.

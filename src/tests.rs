@@ -2559,3 +2559,83 @@ mod icon_sets {
         );
     }
 }
+
+mod ctrl_hover {
+    use super::*;
+    use crossterm::event::{MouseEvent, MouseEventKind};
+
+    fn moved(h: &mut Harness, x: u16, y: u16, m: KeyModifiers) {
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: x,
+            row: y,
+            modifiers: m,
+        }));
+    }
+
+    /// Screen column of `needle` on row `y` (all ASCII before it here, except
+    /// the tree, which has no wide characters without icons).
+    fn col_of(screen: &str, needle: &str) -> (u16, u16) {
+        crate::tests::cell_of_text(screen, needle)
+    }
+
+    #[test]
+    fn ctrl_hover_underlines_the_identifier() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        // pretend a language server has main.go open
+        h.app.lsp.docs.insert("cmd/quickdiff/main.go".into(), 0);
+        let s = h.draw();
+        let (x, y) = col_of(&s, "func main() {");
+        // over "main" with Ctrl held
+        moved(&mut h, x + 6, y, KeyModifiers::CONTROL);
+        assert_eq!(h.app.link_hover, Some((9, 5, 9)));
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = t.backend().buffer();
+        use ratatui::style::Modifier;
+        for dx in 5..9 {
+            assert!(
+                b[(x + dx, y)].modifier.contains(Modifier::UNDERLINED),
+                "col {dx}"
+            );
+            assert_eq!(b[(x + dx, y)].fg, h.app.theme.accent_300);
+        }
+        assert!(
+            !b[(x + 4, y)].modifier.contains(Modifier::UNDERLINED),
+            "space before"
+        );
+        assert!(
+            !b[(x + 9, y)].modifier.contains(Modifier::UNDERLINED),
+            "( after"
+        );
+        // moving without Ctrl clears it
+        moved(&mut h, x + 6, y, KeyModifiers::NONE);
+        assert_eq!(h.app.link_hover, None);
+        // any key clears it too
+        moved(&mut h, x + 1, y, KeyModifiers::CONTROL);
+        assert_eq!(h.app.link_hover, Some((9, 0, 4)), "func");
+        h.key(KeyCode::Down);
+        assert_eq!(h.app.link_hover, None);
+    }
+
+    #[test]
+    fn nothing_on_spaces_deleted_rows_or_without_a_server() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let s = h.draw();
+        let (x, y) = col_of(&s, "func main() {");
+        // no language server for the file: no link
+        moved(&mut h, x + 6, y, KeyModifiers::CONTROL);
+        assert_eq!(h.app.link_hover, None);
+        h.app.lsp.docs.insert("cmd/quickdiff/main.go".into(), 0);
+        // the space between words
+        moved(&mut h, x + 4, y, KeyModifiers::CONTROL);
+        assert_eq!(h.app.link_hover, None);
+        // past the end of the line
+        moved(&mut h, x + 30, y, KeyModifiers::CONTROL);
+        assert_eq!(h.app.link_hover, None);
+        // a − row has no definition target
+        let (dx, dy) = col_of(&s, "if err := ui.Run(os.Args[1:])");
+        moved(&mut h, dx + 1, dy, KeyModifiers::CONTROL);
+        assert_eq!(h.app.link_hover, None);
+    }
+}

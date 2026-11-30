@@ -203,6 +203,7 @@ impl App {
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 self.needs_render = true;
+                self.link_hover = None;
                 if self.help.is_some() {
                     self.help = None;
                     return;
@@ -330,7 +331,7 @@ impl App {
                 let up = m.kind == MouseEventKind::ScrollLeft;
                 self.wheel(hit, up, true);
             }
-            MouseEventKind::Moved => self.mouse_moved(x, y),
+            MouseEventKind::Moved => self.mouse_moved(x, y, m.modifiers),
             _ => {}
         }
     }

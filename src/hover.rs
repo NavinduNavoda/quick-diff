@@ -245,7 +245,62 @@ impl App {
     }
 
     /// Mouse motion over the diff: hover after the mouse rests.
-    pub fn mouse_moved(&mut self, x: u16, y: u16) {
+    /// The identifier under a screen cell, as (line, start, end) char
+    /// columns, when Ctrl+click could jump to its definition there.
+    pub fn link_at(&self, x: u16, y: u16) -> Option<(usize, usize, usize)> {
+        let path = self.current_path()?;
+        if !self.lsp.docs.contains_key(&path) {
+            return None;
+        }
+        let g = self.geom?;
+        if y < g.body_y || y >= g.body_y + g.body_h || x < g.code_x || x >= g.code_x + g.code_w {
+            return None;
+        }
+        // Exactly this row (no snapping to a nearby line, unlike clicks).
+        let line = self.row_new_line(self.scroll_y + (y - g.body_y) as usize)?;
+        let b = self.buffers.get(&path)?;
+        let text = cursor::line_text(&b.rope, line);
+        let dcol = (x - g.code_x) as usize + self.scroll_x;
+        let chars: Vec<char> = text.chars().collect();
+        let col = cursor::display_to_char(&text, dcol, self.cfg.tab_width);
+        // The cell must be on the character, not past the end of the line.
+        if col >= chars.len() || cursor::char_to_display(&text, col + 1, self.cfg.tab_width) <= dcol
+        {
+            return None;
+        }
+        if !cursor::is_ident(chars[col]) {
+            return None;
+        }
+        let mut a = col;
+        while a > 0 && cursor::is_ident(chars[a - 1]) {
+            a -= 1;
+        }
+        let mut e = col;
+        while e < chars.len() && cursor::is_ident(chars[e]) {
+            e += 1;
+        }
+        Some((line, a, e))
+    }
+
+    /// Mouse motion over the diff: hover after the mouse rests; with Ctrl
+    /// held, underline the identifier under it like a link (as VS Code does
+    /// for Ctrl+click go to definition).
+    pub fn mouse_moved(&mut self, x: u16, y: u16, m: KeyModifiers) {
+        let link = if m.contains(KeyModifiers::CONTROL) {
+            self.link_at(x, y)
+        } else {
+            None
+        };
+        if link != self.link_hover {
+            self.link_hover = link;
+            self.needs_render = true;
+        }
+        if link.is_some() {
+            // The link takes over from the hover popup.
+            self.close_hover();
+            self.mouse_pos = Some((x, y, Instant::now()));
+            return;
+        }
         if let Some((px, py, _)) = self.mouse_pos
             && (px, py) == (x, y)
         {
