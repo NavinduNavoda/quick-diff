@@ -144,7 +144,11 @@ pub fn render(app: &mut App, f: &mut Frame) {
     statusbar::render(app, buf, Rect::new(0, l.bar_y, l.width, 1));
     popup::render(app, buf, area);
     // The terminal cursor is shown only in edit mode, as a bar.
-    if app.help.is_none()
+    app.render_menu(buf, area);
+    let prompt_cursor = app.render_prompt(buf, area);
+    if let Some((x, y)) = prompt_cursor {
+        f.set_cursor_position((x, y));
+    } else if app.help.is_none()
         && app.dialog.is_none()
         && let Some((x, y)) = app.cursor_screen()
     {

@@ -58,6 +58,8 @@ Press `?` inside `qd` for the full list.
 
 **Files pane:** `↑`/`↓` or `k`/`j` move, `Home`/`End` jump, `→`/`Enter`/`Space` open, `←` collapses or goes to the parent.
 
+**File operations:** right-click a folder for New file / New folder / Rename / Delete, a file for Rename / Delete, or empty tree space for a new file or folder at the root. Shortcuts: `Ctrl+N` new file and `Ctrl+Shift+N` new folder (in the selected folder, or the selected file's folder), `F2` rename. New-file names may include `/` to create folders on the way; deleting asks for confirmation. (`Ctrl+Shift+N` needs a terminal with the kitty keyboard protocol, otherwise it arrives as `Ctrl+N`; use the right-click menu there.)
+
 **Diff pane (read mode):** `↑`/`↓`/`k`/`j` scroll, `PgUp`/`PgDn`/`Space` scroll 80%, `Home`/`End`, `←`/`→` scroll sideways, `e` or `Enter` (or a click) edits.
 
 **Edit mode (VS Code-style):**

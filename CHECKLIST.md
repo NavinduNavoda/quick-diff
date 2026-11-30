@@ -212,3 +212,8 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] README: `cargo install --path .` (installs `qd`), a screenshot, key bindings [m8]
 - [x] Release profile with `lto = true` [m8]
 - [x] Static `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` binaries (`scripts/build-release.sh`, release workflow) [m8]
+
+## Tree file operations (added after v0.1.0)
+- [x] Right-click folders: New file, New folder, Rename, Delete; files: Rename, Delete; empty area: New file/folder at the root
+- [x] `F2` rename, `Ctrl+N` new file, `Ctrl+Shift+N` new folder
+- [x] Name prompt with validation; delete confirmation; buffers follow renames; empty folders shown
