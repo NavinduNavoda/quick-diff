@@ -1,5 +1,4 @@
 //! quickdiff: a terminal git diff viewer with in-place editing.
-#![allow(dead_code)] // removed in milestone 8, once every module is wired up
 
 mod app;
 mod backend;

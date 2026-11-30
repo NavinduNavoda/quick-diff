@@ -19,7 +19,6 @@ pub struct Node {
     pub changes: u32,
     pub expanded: bool,
     pub depth: u16,
-    pub submodule: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -31,8 +30,8 @@ pub struct FileTree {
 pub const ROOT: NodeId = 0;
 
 impl FileTree {
-    /// Build from (path, is_submodule) pairs.
-    pub fn build<'a>(paths: impl IntoIterator<Item = (&'a str, bool)>) -> FileTree {
+    /// Build from repo-relative paths.
+    pub fn build<'a>(paths: impl IntoIterator<Item = &'a str>) -> FileTree {
         let mut t = FileTree {
             nodes: vec![Node {
                 name: String::new(),
@@ -43,19 +42,18 @@ impl FileTree {
                 changes: 0,
                 expanded: true,
                 depth: 0,
-                submodule: false,
             }],
             by_path: HashMap::new(),
         };
         t.by_path.insert(String::new(), ROOT);
-        for (p, sub) in paths {
-            t.insert(p, sub);
+        for p in paths {
+            t.insert(p);
         }
         t.sort();
         t
     }
 
-    fn insert(&mut self, path: &str, submodule: bool) {
+    fn insert(&mut self, path: &str) {
         if path.is_empty() || self.by_path.contains_key(path) {
             return;
         }
@@ -82,7 +80,6 @@ impl FileTree {
                 changes: 0,
                 expanded: false,
                 depth: i as u16,
-                submodule: last && submodule,
             });
             self.nodes[parent].children.push(id);
             self.by_path.insert(acc.clone(), id);
@@ -154,6 +151,7 @@ impl FileTree {
     }
 
     /// Rows to show, in display order.
+    #[cfg(test)]
     pub fn visible(&self, filter: Filter) -> Vec<NodeId> {
         self.visible_keep(filter, None)
     }
@@ -237,20 +235,16 @@ mod tests {
     use super::*;
 
     fn tree() -> FileTree {
-        FileTree::build(
-            [
-                "README.md",
-                "internal/tree/tree.go",
-                "internal/tree/node.go",
-                "internal/diff/parser.go",
-                "cmd/quickdiff/main.go",
-                "go.mod",
-                "Makefile",
-                "internal/a.go",
-            ]
-            .into_iter()
-            .map(|p| (p, false)),
-        )
+        FileTree::build([
+            "README.md",
+            "internal/tree/tree.go",
+            "internal/tree/node.go",
+            "internal/diff/parser.go",
+            "cmd/quickdiff/main.go",
+            "go.mod",
+            "Makefile",
+            "internal/a.go",
+        ])
     }
 
     fn names(t: &FileTree, ids: &[NodeId]) -> Vec<String> {

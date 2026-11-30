@@ -151,10 +151,6 @@ impl LineCache {
         }
     }
 
-    pub fn has_syntax(&self) -> bool {
-        self.syntax.is_some()
-    }
-
     /// Lines `start..start+removed` were replaced by `inserted` new lines.
     pub fn edit(&mut self, start: usize, removed: usize, inserted: usize) {
         let start = start.min(self.entries.len());
@@ -174,10 +170,6 @@ impl LineCache {
     pub fn reset(&mut self, lines: usize) {
         self.entries = vec![None; lines];
         self.frontier = 0;
-    }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
     }
 
     fn start_state(&self, syn: &Syntax, line: usize) -> (ParseState, ScopeStack) {

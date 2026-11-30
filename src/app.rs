@@ -43,7 +43,6 @@ pub enum Msg {
     Timer(crate::completion::Timer),
     ScanDone(Box<Result<ScanResult, String>>),
     Tick,
-    DebouncedDiff(String),
     /// SIGINT/SIGTERM/SIGHUP: quit now.
     Quit,
 }
@@ -93,19 +92,6 @@ impl HeadData {
             starts,
             hl,
         }
-    }
-
-    pub fn lines(&self) -> usize {
-        self.starts.len()
-    }
-
-    /// Line `i` (0-based) including its newline.
-    pub fn line(&self, i: usize) -> &str {
-        let Some(&s) = self.starts.get(i) else {
-            return "";
-        };
-        let e = self.starts.get(i + 1).copied().unwrap_or(self.text.len());
-        &self.text[s..e]
     }
 }
 
@@ -183,7 +169,6 @@ pub struct App {
     pub opts: Options,
     pub repo: GitRepo,
     pub root: PathBuf,
-    pub repo_name: String,
     pub branch: String,
     pub head_tree: Option<Oid>,
     pub files: BTreeMap<String, FileInfo>,
@@ -292,10 +277,6 @@ impl App {
         let truecolor = crate::theme::detect_truecolor(&cfg.truecolor);
         let theme = Theme::new(&cfg.theme, truecolor);
         let root = repo.root.clone();
-        let repo_name = root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
         // First frame: index only (fast). The full scan fills in the rest.
         let files: BTreeMap<String, FileInfo> = repo
             .repo
@@ -310,7 +291,7 @@ impl App {
                     .collect()
             })
             .unwrap_or_default();
-        let tree = FileTree::build(files.iter().map(|(p, i)| (p.as_str(), i.submodule)));
+        let tree = FileTree::build(files.keys().map(|p| p.as_str()));
         let filter = opts.filter.or(state.filter).unwrap_or(cfg.default_filter);
         let view_mode = opts.view.or(state.view).unwrap_or(cfg.default_view);
         let context = opts.context.unwrap_or(cfg.diff_context);
@@ -323,7 +304,6 @@ impl App {
             opts,
             repo,
             root,
-            repo_name,
             branch,
             head_tree,
             files,
@@ -534,7 +514,7 @@ impl App {
         let sel_row = self
             .selected
             .and_then(|s| self.visible.iter().position(|&v| v == s));
-        let mut t = FileTree::build(self.files.iter().map(|(p, i)| (p.as_str(), i.submodule)));
+        let mut t = FileTree::build(self.files.keys().map(|p| p.as_str()));
         t.copy_expansion(&self.tree);
         self.tree = t;
         self.recount_changes();
@@ -1060,10 +1040,6 @@ impl App {
                 self.needs_render = true;
             }
             Msg::Tick => self.on_tick(),
-            Msg::DebouncedDiff(_) => {
-                self.view_dirty = true;
-                self.needs_render = true;
-            }
             Msg::Quit => self.quit = true,
         }
     }
@@ -1370,25 +1346,6 @@ impl App {
         }
     }
 
-    /// The text of a new (working) line, for the current file.
-    pub fn new_line_text(&self, path: &str, no: u32) -> String {
-        self.buffers
-            .get(path)
-            .map(|b| b.line_text(no as usize - 1))
-            .unwrap_or_default()
-    }
-
-    /// The text of an old (HEAD) line.
-    pub fn old_line_text(&self, path: &str, no: u32) -> String {
-        match self.heads.get(path) {
-            Some(Some(h)) => h
-                .line(no as usize - 1)
-                .trim_end_matches(['\n', '\r'])
-                .to_string(),
-            _ => String::new(),
-        }
-    }
-
     /// Kind of an op in the current view.
     pub fn op(&self, i: usize) -> Option<DiffOp> {
         match &self.view.content {
@@ -1477,9 +1434,5 @@ impl App {
             }
         }
         self.draw_diagnostics(buf, x, y, w, line, text);
-    }
-
-    pub fn op_kind(&self, i: usize) -> OpKind {
-        self.op(i).map(|o| o.kind).unwrap_or(OpKind::Context)
     }
 }

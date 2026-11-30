@@ -120,10 +120,6 @@ impl UndoStack {
         self.undo.push(t.clone());
         Some(t)
     }
-
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
 }
 
 #[cfg(test)]

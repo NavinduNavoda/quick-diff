@@ -28,12 +28,6 @@ pub fn gutter(app: &App) -> (u16, u16) {
     (if l.tiny { 0 } else { NUM_W }, NUM_W)
 }
 
-/// Total gutter width before the code column (unified).
-pub fn code_x_offset(app: &App) -> u16 {
-    let (o, n) = gutter(app);
-    o + n + 1 + SIGN_W
-}
-
 pub fn tok_color(t: &Theme, tok: Tok) -> Color {
     match tok {
         Tok::Text => t.text,

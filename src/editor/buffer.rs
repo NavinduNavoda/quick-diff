@@ -134,23 +134,6 @@ impl Buffer {
         }
     }
 
-    /// Line `i` (0-based) including its newline.
-    pub fn line_string(&self, i: usize) -> String {
-        if i >= self.rope.len_lines() {
-            return String::new();
-        }
-        self.rope.line(i).to_string()
-    }
-
-    /// Line text without the newline.
-    pub fn line_text(&self, i: usize) -> String {
-        let mut s = self.line_string(i);
-        while s.ends_with('\n') || s.ends_with('\r') {
-            s.pop();
-        }
-        s
-    }
-
     /// Replace the whole text (reload from disk). Keeps the cursor's line and
     /// column, clamped.
     pub fn reload(&mut self, disk: &str) {

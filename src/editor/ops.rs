@@ -144,6 +144,7 @@ impl Buffer {
         self.replace(a, b, text, kind);
     }
 
+    #[cfg(test)]
     pub fn selected_text(&self) -> Option<String> {
         let (a, b) = self.cursor.selection()?;
         Some(self.rope.slice(a..b).to_string())

@@ -35,7 +35,6 @@ pub const TOKENS: &[(&str, &str)] = &[
 /// terminal's color depth.
 #[derive(Debug, Clone)]
 pub struct Theme {
-    pub truecolor: bool,
     pub bg: Color,
     pub surface: Color,
     pub text: Color,
@@ -135,7 +134,6 @@ impl Theme {
         let t = |k: &str| c(rgb(k));
         let sel = |base: &str| c(blend(rgb("accent"), rgb(base), 0.3));
         Theme {
-            truecolor,
             bg: t("bg"),
             surface: t("surface"),
             text: t("text"),

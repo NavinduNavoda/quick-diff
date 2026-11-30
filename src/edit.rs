@@ -514,6 +514,7 @@ impl App {
         match write_atomic(&self.root.join(path), data.as_bytes()) {
             Ok(()) => {
                 let b = self.buffers.get_mut(path).expect("buffer");
+                tracing::debug!("saved {}", b.path);
                 b.disk_text = b.rope.to_string();
                 b.dirty = false;
                 b.conflict = false;

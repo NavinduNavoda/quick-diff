@@ -16,13 +16,6 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, Hit};
 
-/// Display width of a string (tabs count as `tab` columns).
-pub fn str_width(s: &str, tab: usize) -> usize {
-    s.graphemes(true)
-        .map(|g| if g == "\t" { tab } else { g.width() })
-        .sum()
-}
-
 /// Draw `s` at (x, y), stopping before `max_x`. Returns the next x.
 pub fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, max_x: u16) -> u16 {
     let mut cx = x;
