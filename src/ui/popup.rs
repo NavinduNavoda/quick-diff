@@ -36,6 +36,10 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Home / End", "first / last"),
             ("→ Enter Space", "open directory or file"),
             ("←", "collapse, or go to parent"),
+            ("right-click", "menu: new file/folder, rename, delete"),
+            ("Ctrl+N", "new file (in the selected folder)"),
+            ("Ctrl+Shift+N", "new folder"),
+            ("F2", "rename the selected file or folder"),
         ],
     ),
     (
@@ -182,15 +186,32 @@ pub fn render_help(app: &mut App, buf: &mut Buffer, area: Rect) {
 
 /// The quit dialog: `Unsaved changes in N files. [s]ave all  [d]iscard  [c]ancel`.
 pub fn render_dialog(app: &mut App, buf: &mut Buffer, area: Rect) {
-    let Some(crate::edit::Dialog::Quit(n)) = app.dialog else {
-        return;
-    };
     let t = app.theme.clone();
-    let msg = format!(
-        "Unsaved changes in {n} file{}.",
-        if n == 1 { "" } else { "s" }
-    );
-    let keys: [(&str, &str); 3] = [("[s]", "ave all"), ("[d]", "iscard"), ("[c]", "ancel")];
+    let (msg, keys): (String, Vec<(&str, &str)>) = match app.dialog.clone() {
+        Some(crate::edit::Dialog::Quit(n)) => (
+            format!(
+                "Unsaved changes in {n} file{}.",
+                if n == 1 { "" } else { "s" }
+            ),
+            vec![("[s]", "ave all"), ("[d]", "iscard"), ("[c]", "ancel")],
+        ),
+        Some(crate::edit::Dialog::Delete {
+            path,
+            is_dir,
+            files,
+        }) => (
+            if is_dir {
+                format!(
+                    "Delete {path}/ and the {files} file{} in it?",
+                    if files == 1 { "" } else { "s" }
+                )
+            } else {
+                format!("Delete {path}?")
+            },
+            vec![("[y]", "es"), ("[n]", "o")],
+        ),
+        None => return,
+    };
     let keys_w: usize = keys
         .iter()
         .map(|(a, b)| a.width() + b.width())

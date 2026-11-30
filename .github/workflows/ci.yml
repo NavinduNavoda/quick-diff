@@ -1,7 +1,7 @@
 name: CI
+# Manual only: run it from the Actions tab when you want the full gate on GitHub.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 jobs:
   test:
     runs-on: ubuntu-latest

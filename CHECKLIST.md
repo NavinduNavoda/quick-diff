@@ -216,3 +216,7 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 ## Integrated terminal (added after v0.1.0)
 - [x] Ctrl+J opens a shell panel at the bottom (open/focus/hide), shell keeps running while hidden
 - [x] Colors, attributes, wide chars, cursor, scrollback (wheel), resize with the panel, drag-to-resize (persisted)
+## Tree file operations (added after v0.1.0)
+- [x] Right-click folders: New file, New folder, Rename, Delete; files: Rename, Delete; empty area: New file/folder at the root
+- [x] `F2` rename, `Ctrl+N` new file, `Ctrl+Shift+N` new folder
+- [x] Name prompt with validation; delete confirmation; buffers follow renames; empty folders shown

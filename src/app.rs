@@ -281,6 +281,13 @@ pub struct App {
     /// Where focus goes back to when the panel is hidden.
     pub focus_before_term: Focus,
     pub dragging_term: bool,
+    /// The name prompt for new file / new folder / rename.
+    pub prompt: Option<crate::fileops::Prompt>,
+    /// The tree's right-click menu.
+    pub menu: Option<crate::fileops::Menu>,
+    /// Folders created here that hold no files yet (git doesn't track
+    /// empty folders, so the scan wouldn't list them).
+    pub extra_dirs: std::collections::BTreeSet<String>,
 }
 
 pub const FLASH: Duration = Duration::from_millis(1600);
@@ -403,6 +410,9 @@ impl App {
             term_shell: None,
             focus_before_term: Focus::Tree,
             dragging_term: false,
+            prompt: None,
+            menu: None,
+            extra_dirs: Default::default(),
         };
         app.init_lsp();
         app.term_height = app.state.term_height;
@@ -553,6 +563,9 @@ impl App {
             .selected
             .and_then(|s| self.visible.iter().position(|&v| v == s));
         let mut t = FileTree::build(self.files.keys().map(|p| p.as_str()));
+        for d in &self.extra_dirs {
+            t.insert_dir(d);
+        }
         t.copy_expansion(&self.tree);
         self.tree = t;
         self.recount_changes();
@@ -1084,7 +1097,9 @@ impl App {
             Msg::TermOutput(id, bytes) => self.on_term_output(id, &bytes),
             Msg::TermExited(id) => self.on_term_exited(id),
             Msg::Paste(p) => {
-                if self.focus == Focus::Terminal && self.term_open && self.dialog.is_none() {
+                if self.prompt.is_some() {
+                    self.prompt_paste(&p);
+                } else if self.focus == Focus::Terminal && self.term_open && self.dialog.is_none() {
                     self.term_paste(&p);
                 } else if self.editing && self.dialog.is_none() {
                     self.insert_paste(&p);
@@ -1145,6 +1160,14 @@ impl App {
     fn on_key(&mut self, k: KeyEvent) {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
         let alt = k.modifiers.contains(KeyModifiers::ALT);
+        if self.prompt.is_some() {
+            self.on_prompt_key(k);
+            return;
+        }
+        if self.menu.is_some() {
+            self.on_menu_key(k);
+            return;
+        }
         if self.help.is_some() {
             self.on_help_key(k);
             return;
@@ -1160,6 +1183,20 @@ impl App {
         }
         if self.on_modal_key(k) {
             return;
+        }
+        // File operations (anywhere, including edit mode).
+        match k.code {
+            KeyCode::F(2) => {
+                self.start_rename(None);
+                return;
+            }
+            KeyCode::Char('n') | KeyCode::Char('N') if ctrl => {
+                let shift =
+                    k.modifiers.contains(KeyModifiers::SHIFT) || k.code == KeyCode::Char('N');
+                self.start_new(shift, None);
+                return;
+            }
+            _ => {}
         }
         // Global keys.
         match k.code {

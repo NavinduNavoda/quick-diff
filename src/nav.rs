@@ -182,13 +182,35 @@ impl App {
         let (x, y) = (m.column, m.row);
         let hit = crate::ui::hit_at(self, x, y);
         match m.kind {
+            MouseEventKind::Down(MouseButton::Right) => {
+                self.needs_render = true;
+                if self.help.is_some() || self.dialog.is_some() || self.prompt.is_some() {
+                    return;
+                }
+                self.menu = None;
+                match hit {
+                    Some(Hit::TreeRow(id)) => {
+                        self.focus = Focus::Tree;
+                        self.select(id);
+                        self.open_menu(id, x, y);
+                    }
+                    Some(Hit::TreeArea) => {
+                        self.focus = Focus::Tree;
+                        self.open_menu(crate::filetree::ROOT, x, y);
+                    }
+                    _ => {}
+                }
+            }
             MouseEventKind::Down(MouseButton::Left) => {
                 self.needs_render = true;
                 if self.help.is_some() {
                     self.help = None;
                     return;
                 }
-                if self.dialog.is_some() {
+                if self.dialog.is_some() || self.prompt.is_some() {
+                    return;
+                }
+                if self.menu_click(x, y) {
                     return;
                 }
                 if matches!(

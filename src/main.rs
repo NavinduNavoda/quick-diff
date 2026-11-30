@@ -7,6 +7,7 @@ mod config;
 mod diff;
 mod edit;
 mod editor;
+mod fileops;
 mod filetree;
 mod git;
 mod hover;

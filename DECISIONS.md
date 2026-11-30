@@ -92,3 +92,15 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Focus:** while the terminal is focused, every other key (including `q`, `Tab`, Alt+arrows) goes to the shell, as in VS Code. Click the tree or diff to move focus back, or press Ctrl+J.
 - **Panel:** spans the full width above the bottom separator, headed by `─ Terminal ─` (title in accent when focused) joined to the tree divider. Default height is 35% of the screen (at least 8 rows); dragging the header resizes it (header + 3 rows minimum, panes keep 5 rows), and the height is saved in `state.toml`.
 - **Shell:** `$SHELL` (or the passwd default) in the repo root, with `TERM=xterm-256color`, `COLORTERM=truecolor` and `QUICKDIFF_TERMINAL=1`. Keys are re-encoded xterm-style (application cursor mode honoured); paste is bracketed when the program asks for it. No mouse reporting to programs in the terminal.
+- **Releases use release-please** (`release-type: rust`, tags `vX.Y.Z`, pre-1.0 breaking changes bump the minor), bootstrapped at the `v0.1.0` commit. The release workflow builds the static musl binaries only when a release is created, and uploads them with `SHA256SUMS`. The old tag-triggered release workflow is gone.
+- **CI is manual** (`workflow_dispatch`), at the user's request.
+- **Install script:** `install.sh` (POSIX sh) downloads `releases/latest/download/qd-<target>` and verifies it against `SHA256SUMS` when `sha256sum` is available. It installs to `~/.local/bin` unless `QD_INSTALL_DIR` is set; `QD_VERSION` pins a release, and `QD_BASE_URL` is for testing.
+
+## Tree file operations (after v0.1.0)
+- **Right-click menu:** folders get New file / New folder / Rename / Delete; files get Rename / Delete; empty tree space gets New file / New folder at the repo root. The menu opens at the click and takes ↑/↓/Enter, clicks, and closes on any other key or click.
+- **Shortcuts:** `Ctrl+N` new file and `Ctrl+Shift+N` new folder, in the selected folder (or the selected file's folder); `F2` renames the selection. They work in edit mode too (leaving it first). Without the kitty keyboard protocol, terminals send `Ctrl+Shift+N` as `Ctrl+N`.
+- **Names** are typed into a prompt popup. New file/folder names may contain `/` (creating intermediate folders); rename takes a plain name. Empty names, `.`, `..`, `.git` and existing paths are refused with a toast, and the prompt stays open to fix it.
+- **New files open in edit mode** right away. New empty folders stay visible in the tree (git doesn't track empty folders) until they're deleted or gain files.
+- **Rename moves open buffers**, unsaved edits included, and closes/reopens them with the language server. No rename detection, so the old path shows as deleted and the new one as added until committed.
+- **Delete** always asks first (`Delete <path>? [y]es [n]o`, with the file count for folders). It removes from disk directly, not to a trash folder. Open buffers under the path are dropped.
+- **After each operation** the app rescans synchronously, so the tree and statuses are right immediately. Files under `(outside repo)/` can't be changed.
