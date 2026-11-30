@@ -37,6 +37,8 @@ pub enum Msg {
     WatchFailed(String),
     /// The watcher is up.
     WatchReady,
+    /// Language server traffic.
+    Lsp(crate::lsp::client::Event),
     ScanDone(Box<Result<ScanResult, String>>),
     Tick,
     DebouncedDiff(String),
@@ -248,6 +250,7 @@ pub struct App {
     pub readonly_paths: HashMap<String, String>,
     /// Whether the bar cursor shape/color is currently applied.
     cursor_shape_on: bool,
+    pub lsp: crate::lsp_app::LspState,
 }
 
 pub const FLASH: Duration = Duration::from_millis(1600);
@@ -351,7 +354,9 @@ impl App {
             geom: None,
             readonly_paths: HashMap::new(),
             cursor_shape_on: false,
+            lsp: Default::default(),
         };
+        app.init_lsp();
         tracing::debug!("startup size {:?}", app.size);
         if app.layout().narrow {
             app.focus = Focus::Diff;
@@ -986,6 +991,7 @@ impl App {
             }
             Msg::FsChanged(paths) => self.on_fs_changed(paths),
             Msg::HeadChanged => self.on_head_changed(),
+            Msg::Lsp(ev) => self.on_lsp(ev),
             Msg::WatchReady => {
                 self.watch_ready = true;
                 self.flash_on_scan = true;
@@ -1243,6 +1249,7 @@ impl App {
         self.state.filter = Some(self.filter);
         self.state.view = Some(self.view_mode);
         self.save_state();
+        self.lsp_shutdown();
     }
 
     // Hooks filled in by later milestones.
@@ -1252,7 +1259,9 @@ impl App {
     pub fn scroll_popup(&mut self, _up: bool) -> bool {
         false
     }
-    pub fn close_editor_popups(&mut self) {}
+    pub fn close_editor_popups(&mut self) {
+        self.lsp.diag_full = false;
+    }
     pub fn on_popup_key(&mut self, _k: KeyEvent) -> bool {
         false
     }
@@ -1260,17 +1269,33 @@ impl App {
         false
     }
     pub fn typed(&mut self, _c: char) {}
-    pub fn on_edit_key_lsp(&mut self, _k: KeyEvent) -> bool {
+    /// LSP keys in edit mode: Ctrl+K (hover / full diagnostic).
+    pub fn on_edit_key_lsp(&mut self, k: KeyEvent) -> bool {
+        if k.code == KeyCode::Char('k') && k.modifiers.contains(KeyModifiers::CONTROL) {
+            self.lsp.diag_full = true;
+            return true;
+        }
         false
     }
-    pub fn cursor_moved(&mut self) {}
+    pub fn cursor_moved(&mut self) {
+        self.lsp.diag_full = false;
+    }
+    pub fn on_lsp_response(
+        &mut self,
+        _i: usize,
+        _p: crate::lsp::registry::Pending,
+        _r: serde_json::Value,
+    ) {
+    }
     pub fn goto_definition(&mut self) {}
-    pub fn after_save(&mut self, _path: &str) {}
     pub fn mouse_moved(&mut self, _x: u16, _y: u16) {}
-    pub fn render_popups(&mut self, _buf: &mut ratatui::buffer::Buffer, _area: Rect) {}
+    pub fn render_popups(&mut self, buf: &mut ratatui::buffer::Buffer, area: Rect) {
+        self.render_diag_popup(buf, area);
+    }
 
     /// Called after each batch of messages, before rendering.
     pub fn after_batch(&mut self) {
+        self.lsp_sync();
         if self.view_dirty {
             self.needs_render = true;
         }
@@ -1332,26 +1357,6 @@ impl App {
         default
     }
 
-    /// Error and warning counts for the current file.
-    pub fn diag_counts(&self) -> (usize, usize) {
-        (0, 0)
-    }
-
-    pub fn has_errors(&self, _path: &str) -> bool {
-        false
-    }
-
-    /// Diagnostic marker in the new line-number column.
-    pub fn draw_diag_marker(
-        &self,
-        _buf: &mut ratatui::buffer::Buffer,
-        _x: u16,
-        _y: u16,
-        _line: u32,
-        _bg: ratatui::style::Color,
-    ) {
-    }
-
     /// Selection, diagnostics and cursor-line overlays for an editable line.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_line_overlays(
@@ -1403,18 +1408,6 @@ impl App {
             }
         }
         self.draw_diagnostics(buf, x, y, w, line, text);
-    }
-
-    /// Diagnostics underline for a line (milestone 5).
-    pub fn draw_diagnostics(
-        &self,
-        _buf: &mut ratatui::buffer::Buffer,
-        _x: u16,
-        _y: u16,
-        _w: u16,
-        _line: u32,
-        _text: &str,
-    ) {
     }
 
     pub fn op_kind(&self, i: usize) -> OpKind {

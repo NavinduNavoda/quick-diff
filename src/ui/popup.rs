@@ -236,3 +236,60 @@ pub fn render(app: &mut App, buf: &mut Buffer, area: Rect) {
     }
     render_dialog(app, buf, area);
 }
+
+/// Word-wrap text to `width` columns (hard-breaking long words).
+pub fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut out = Vec::new();
+    for para in text.lines() {
+        let mut line = String::new();
+        for word in para.split(' ') {
+            let mut word = word.to_string();
+            loop {
+                let lw = line.width();
+                let ww = word.width();
+                let sep = usize::from(!line.is_empty());
+                if lw + sep + ww <= width {
+                    if sep == 1 {
+                        line.push(' ');
+                    }
+                    line.push_str(&word);
+                    break;
+                }
+                if !line.is_empty() {
+                    out.push(std::mem::take(&mut line));
+                    continue;
+                }
+                // a word longer than the width: hard break
+                let mut cut = String::new();
+                let mut rest = String::new();
+                for c in word.chars() {
+                    if cut.width() < width {
+                        cut.push(c);
+                    } else {
+                        rest.push(c);
+                    }
+                }
+                out.push(cut);
+                word = rest;
+                if word.is_empty() {
+                    break;
+                }
+            }
+        }
+        out.push(line);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wraps() {
+        assert_eq!(wrap("aaa bbb ccc", 7), vec!["aaa bbb", "ccc"]);
+        assert_eq!(wrap("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
+        assert_eq!(wrap("a\n\nb", 5), vec!["a", "", "b"]);
+    }
+}

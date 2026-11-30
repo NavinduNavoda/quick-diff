@@ -10,6 +10,8 @@ mod editor;
 mod filetree;
 mod git;
 mod live;
+mod lsp;
+mod lsp_app;
 mod nav;
 mod syntax;
 mod term;
@@ -234,6 +236,10 @@ async fn run(cli: Cli, repo: GitRepo, preselect: Option<String>) -> anyhow::Resu
     }
     let res = event_loop(&mut app, rx, &mut terminal, &title).await;
     app.shutdown();
+    if app.lsp.reg.servers.iter().any(|s| s.tx.is_some()) {
+        // Let the writer tasks deliver shutdown/exit before the runtime stops.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     res
 }
 
