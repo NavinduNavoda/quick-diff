@@ -2154,3 +2154,134 @@ pub fn cell_of_text(screen: &str, needle: &str) -> (u16, u16) {
     }
     panic!("{needle} not on screen");
 }
+
+mod themes {
+    use super::*;
+    use ratatui::style::Color;
+
+    fn ctrl_t(h: &mut Harness) {
+        h.key_mod(KeyCode::Char('t'), KeyModifiers::CONTROL);
+    }
+
+    #[test]
+    fn picker_previews_keeps_and_reverts() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let default_bg = h.app.theme.bg;
+        ctrl_t(&mut h);
+        let s = h.draw();
+        for name in [
+            "Color theme",
+            "Quick Diff",
+            "One Dark",
+            "Night Owl",
+            "GitHub Dark",
+        ] {
+            assert!(s.contains(name), "{name}\n{s}");
+        }
+        insta::assert_snapshot!("theme_picker_120x40", s);
+        // ↓ previews One Dark immediately
+        h.key(KeyCode::Down);
+        assert_eq!(h.app.theme_id, "one-dark");
+        assert_eq!(h.app.theme.bg, Color::Rgb(0x28, 0x2c, 0x34));
+        // Esc reverts to the theme from before
+        h.key(KeyCode::Esc);
+        assert!(h.app.theme_picker.is_none());
+        assert_eq!(h.app.theme_id, "quickdiff");
+        assert_eq!(h.app.theme.bg, default_bg);
+        // Enter keeps (and remembers) the selection; ↑ wraps to the end
+        ctrl_t(&mut h);
+        h.key(KeyCode::Up);
+        assert_eq!(h.app.theme_id, "github-dark");
+        h.key(KeyCode::Enter);
+        assert!(h.app.theme_picker.is_none());
+        assert_eq!(h.app.state.theme.as_deref(), Some("github-dark"));
+        assert_eq!(h.app.theme.bg, Color::Rgb(0x0d, 0x11, 0x17));
+        assert!(bar(&h.draw()).contains("theme: GitHub Dark"));
+        // the whole UI repaints in the new theme
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        assert_eq!(
+            t.backend().buffer()[(60, 20)].bg,
+            Color::Rgb(0x0d, 0x11, 0x17)
+        );
+    }
+
+    #[test]
+    fn startup_theme_from_state_then_config() {
+        let r = TestRepo::fixture();
+        let (git, _) = GitRepo::discover(r.path()).unwrap();
+        let (tx, _rx) = unbounded_channel();
+        let cfg = Config {
+            color_theme: Some("one-dark".into()),
+            ..Config::default()
+        };
+        let state = State {
+            theme: Some("night-owl".into()),
+            ..State::default()
+        };
+        let opts = Options {
+            sync_scan: true,
+            no_watch: true,
+            no_lsp: true,
+            ..Options::default()
+        };
+        let app = App::new(cfg.clone(), state, opts.clone(), git, tx.clone(), (120, 40));
+        assert_eq!(app.theme_id, "night-owl", "the last pick wins");
+        let (git, _) = GitRepo::discover(r.path()).unwrap();
+        let app = App::new(
+            cfg,
+            State::default(),
+            opts.clone(),
+            git,
+            tx.clone(),
+            (120, 40),
+        );
+        assert_eq!(app.theme_id, "one-dark", "then the config");
+        let (git, _) = GitRepo::discover(r.path()).unwrap();
+        let bad = Config {
+            color_theme: Some("solarized".into()),
+            ..Config::default()
+        };
+        let app = App::new(bad, State::default(), opts, git, tx, (120, 40));
+        assert_eq!(
+            app.theme_id, "quickdiff",
+            "unknown ids fall back to the default"
+        );
+    }
+
+    #[test]
+    fn config_overrides_apply_on_top_of_a_theme() {
+        let r = TestRepo::fixture();
+        let mut cfg =
+            Config::parse("color_theme = \"night-owl\"\n[theme]\naccent = \"#ff0000\"\n").unwrap();
+        cfg.truecolor = "always".into();
+        let mut h = Harness::new(&r, cfg, Options::default(), 120, 40);
+        assert_eq!(h.app.theme.bg, Color::Rgb(0x01, 0x16, 0x27));
+        assert_eq!(h.app.theme.accent, Color::Rgb(255, 0, 0));
+        ctrl_t(&mut h);
+        h.key(KeyCode::Down);
+        assert_eq!(
+            h.app.theme.accent,
+            Color::Rgb(255, 0, 0),
+            "overrides survive switching"
+        );
+    }
+
+    #[test]
+    fn click_chooses_a_theme() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        ctrl_t(&mut h);
+        let s = h.draw();
+        let (x, y) = crate::tests::cell_of_text(&s, "Night Owl");
+        use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert!(h.app.theme_picker.is_none());
+        assert_eq!(h.app.theme_id, "night-owl");
+        assert_eq!(h.app.state.theme.as_deref(), Some("night-owl"));
+    }
+}

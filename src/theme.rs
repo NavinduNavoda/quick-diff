@@ -31,6 +31,105 @@ pub const TOKENS: &[(&str, &str)] = &[
     ("empty_bg", "#1f212b"),
 ];
 
+/// A named color theme: overrides for every token in `TOKENS`.
+pub struct Palette {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub tokens: &'static [(&'static str, &'static str)],
+}
+
+/// The built-in themes, in picker order. The first is the default.
+pub const PALETTES: &[Palette] = &[
+    Palette {
+        id: "quickdiff",
+        name: "Quick Diff",
+        tokens: TOKENS,
+    },
+    Palette {
+        id: "one-dark",
+        name: "One Dark",
+        tokens: &[
+            ("bg", "#282c34"),
+            ("surface", "#21252b"),
+            ("text", "#abb2bf"),
+            ("dim", "#7f848e"),
+            ("lineno", "#636d83"),
+            ("border", "#3e4451"),
+            ("popup_border", "#545b69"),
+            ("sel_dim", "#2c313c"),
+            ("accent", "#61afef"),
+            ("accent_300", "#61afef"),
+            ("accent_400", "#c678dd"),
+            ("accent_800", "#2f4a63"),
+            ("accent_900", "#2c3a4d"),
+            ("add", "#98c379"),
+            ("del", "#e06c75"),
+            ("mod", "#e5c07b"),
+            ("str", "#98c379"),
+            ("add_bg", "#2e3b2e"),
+            ("del_bg", "#402d31"),
+            ("empty_bg", "#23272e"),
+        ],
+    },
+    Palette {
+        id: "night-owl",
+        name: "Night Owl",
+        tokens: &[
+            ("bg", "#011627"),
+            ("surface", "#0b2942"),
+            ("text", "#d6deeb"),
+            ("dim", "#637777"),
+            ("lineno", "#4b6479"),
+            ("border", "#1d3b53"),
+            ("popup_border", "#5f7e97"),
+            ("sel_dim", "#0b253a"),
+            ("accent", "#82aaff"),
+            ("accent_300", "#82aaff"),
+            ("accent_400", "#c792ea"),
+            ("accent_800", "#234d70"),
+            ("accent_900", "#1d3b53"),
+            ("add", "#addb67"),
+            ("del", "#ef5350"),
+            ("mod", "#f78c6c"),
+            ("str", "#ecc48d"),
+            ("add_bg", "#1f3632"),
+            ("del_bg", "#31222f"),
+            ("empty_bg", "#01111d"),
+        ],
+    },
+    Palette {
+        id: "github-dark",
+        name: "GitHub Dark",
+        tokens: &[
+            ("bg", "#0d1117"),
+            ("surface", "#161b22"),
+            ("text", "#e6edf3"),
+            ("dim", "#8b949e"),
+            ("lineno", "#6e7681"),
+            ("border", "#30363d"),
+            ("popup_border", "#484f58"),
+            ("sel_dim", "#161b22"),
+            ("accent", "#2f81f7"),
+            ("accent_300", "#d2a8ff"),
+            ("accent_400", "#ff7b72"),
+            ("accent_800", "#1c3150"),
+            ("accent_900", "#172b45"),
+            ("add", "#3fb950"),
+            ("del", "#f85149"),
+            ("mod", "#d29922"),
+            ("str", "#a5d6ff"),
+            ("add_bg", "#12261e"),
+            ("del_bg", "#301b1f"),
+            ("empty_bg", "#010409"),
+        ],
+    },
+];
+
+/// The palette with this id, if there is one.
+pub fn palette(id: &str) -> Option<&'static Palette> {
+    PALETTES.iter().find(|p| p.id == id)
+}
+
 /// Resolved theme: every token as a ratatui color, already mapped to the
 /// terminal's color depth.
 #[derive(Debug, Clone)]
@@ -112,12 +211,24 @@ pub fn nearest_256(c: Rgb) -> u8 {
 }
 
 impl Theme {
-    /// Build the theme from the defaults plus `[theme]` overrides.
+    /// The default theme plus `[theme]` overrides.
+    #[cfg(test)]
     pub fn new(overrides: &HashMap<String, String>, truecolor: bool) -> Theme {
+        Theme::named(PALETTES[0].id, overrides, truecolor)
+    }
+
+    /// A built-in theme (unknown ids fall back to the default), then the
+    /// user's `[theme]` overrides on top.
+    pub fn named(id: &str, overrides: &HashMap<String, String>, truecolor: bool) -> Theme {
         let mut map: HashMap<&str, Rgb> = TOKENS
             .iter()
             .map(|(k, v)| (*k, parse_hex(v).expect("valid default")))
             .collect();
+        for (k, v) in palette(id).map(|p| p.tokens).unwrap_or(&[]) {
+            if let (Some(slot), Some(rgb)) = (map.get_mut(k), parse_hex(v)) {
+                *slot = rgb;
+            }
+        }
         for (k, v) in overrides {
             if let (Some(slot), Some(rgb)) = (map.get_mut(k.as_str()), parse_hex(v)) {
                 *slot = rgb;
@@ -204,6 +315,31 @@ mod tests {
         // a dark gray lands on the gray ramp
         let g = nearest_256([0x16, 0x18, 0x26]);
         assert!(g >= 232 || g == 16 || g == 17, "{g}");
+    }
+
+    #[test]
+    fn palettes_define_every_token() {
+        for p in PALETTES {
+            for (k, _) in TOKENS {
+                let v = p.tokens.iter().find(|(t, _)| t == k);
+                assert!(v.is_some(), "{} is missing {k}", p.id);
+                assert!(parse_hex(v.unwrap().1).is_some(), "{} {k}", p.id);
+            }
+        }
+        let a = Theme::named("one-dark", &HashMap::new(), true);
+        assert_eq!(a.bg, Color::Rgb(0x28, 0x2c, 0x34));
+        let n = Theme::named("night-owl", &HashMap::new(), true);
+        assert_eq!(n.bg, Color::Rgb(0x01, 0x16, 0x27));
+        let g = Theme::named("github-dark", &HashMap::new(), true);
+        assert_eq!(g.bg, Color::Rgb(0x0d, 0x11, 0x17));
+        // unknown ids fall back to the default; overrides still win
+        let mut o = HashMap::new();
+        o.insert("bg".to_string(), "#000000".to_string());
+        assert_eq!(
+            Theme::named("nope", &HashMap::new(), true).bg,
+            Theme::new(&HashMap::new(), true).bg
+        );
+        assert_eq!(Theme::named("night-owl", &o, true).bg, Color::Rgb(0, 0, 0));
     }
 
     #[test]

@@ -152,6 +152,7 @@ pub fn render(app: &mut App, f: &mut Frame) {
     statusbar::render(app, buf, Rect::new(0, l.bar_y, l.width, 1));
     popup::render(app, buf, area);
     app.render_menu(buf, area);
+    app.render_theme_picker(buf, area);
     let prompt_cursor = app.render_prompt(buf, area);
     // The terminal cursor: the name prompt's, the shell's, or the editor's.
     if let Some((x, y)) = prompt_cursor {

@@ -24,6 +24,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("w", "pause or resume file watching"),
             ("n / N", "next / previous changed file"),
             ("Ctrl+J", "terminal: open / focus / hide"),
+            ("Ctrl+T", "color theme (live preview)"),
             ("?", "this help"),
             ("q, Ctrl+C", "quit"),
             ("Ctrl+Z", "suspend"),

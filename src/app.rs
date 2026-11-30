@@ -176,6 +176,11 @@ pub enum Hit {
 pub struct App {
     pub cfg: Config,
     pub theme: Theme,
+    /// The active built-in theme (see `theme::PALETTES`).
+    pub theme_id: String,
+    pub truecolor: bool,
+    /// Ctrl+T: the theme picker, when open.
+    pub theme_picker: Option<crate::theme_picker::ThemePicker>,
     pub opts: Options,
     pub repo: GitRepo,
     pub root: PathBuf,
@@ -303,7 +308,14 @@ impl App {
         size: (u16, u16),
     ) -> App {
         let truecolor = crate::theme::detect_truecolor(&cfg.truecolor);
-        let theme = Theme::new(&cfg.theme, truecolor);
+        // Theme: the last one picked (state), else config, else the default.
+        let theme_id = state
+            .theme
+            .clone()
+            .or_else(|| cfg.color_theme.clone())
+            .filter(|id| crate::theme::palette(id).is_some())
+            .unwrap_or_else(|| crate::theme::PALETTES[0].id.to_string());
+        let theme = Theme::named(&theme_id, &cfg.theme, truecolor);
         let root = repo.root.clone();
         // First frame: index only (fast). The full scan fills in the rest.
         let files: BTreeMap<String, FileInfo> = repo
@@ -329,6 +341,9 @@ impl App {
         let mut app = App {
             cfg,
             theme,
+            theme_id,
+            truecolor,
+            theme_picker: None,
             opts,
             repo,
             root,
@@ -1164,6 +1179,10 @@ impl App {
             self.on_prompt_key(k);
             return;
         }
+        if self.theme_picker.is_some() {
+            self.on_theme_picker_key(k);
+            return;
+        }
         if self.menu.is_some() {
             self.on_menu_key(k);
             return;
@@ -1186,6 +1205,11 @@ impl App {
         }
         // File operations (anywhere, including edit mode).
         match k.code {
+            KeyCode::Char('t') if ctrl && !alt => {
+                self.leave_edit_mode();
+                self.open_theme_picker();
+                return;
+            }
             KeyCode::F(2) => {
                 self.start_rename(None);
                 return;

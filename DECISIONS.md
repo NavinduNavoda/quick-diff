@@ -104,3 +104,8 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Rename moves open buffers**, unsaved edits included, and closes/reopens them with the language server. No rename detection, so the old path shows as deleted and the new one as added until committed.
 - **Delete** always asks first (`Delete <path>? [y]es [n]o`, with the file count for folders). It removes from disk directly, not to a trash folder. Open buffers under the path are dropped.
 - **After each operation** the app rescans synchronously, so the tree and statuses are right immediately. Files under `(outside repo)/` can't be changed.
+
+## Color themes (after v0.1.0)
+- **Built-in themes:** Quick Diff (the spec's palette, default), One Dark, Night Owl and GitHub Dark. Each is a full palette for the spec's color tokens, modelled on the original editor theme. The mapping is by role: keywords → `accent_400`, functions → `accent_300`, strings → `str`, numbers and modified status → `mod`, diff backgrounds as tints of add/del over the background.
+- **Ctrl+T** opens the picker (not while the terminal panel has focus, where Ctrl+T goes to the shell). ↑/↓/wheel preview live, Enter or a click keeps the theme, Esc or a click outside reverts.
+- **Precedence:** the last pick (`state.toml`, `theme`) > `color_theme` in `config.toml` > the default. Unknown ids fall back to the default. `[theme]` token overrides apply on top of any theme.

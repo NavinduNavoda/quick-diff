@@ -54,6 +54,7 @@ Press `?` inside `qd` for the full list.
 | `n` / `N` | Next / previous changed file |
 | `]` / `[` (or `▼` / `▲`) | Next / previous change |
 | `Ctrl+J` | Terminal: open (and focus) / focus / hide |
+| `Ctrl+T` | Color theme picker (live preview) |
 | `?` | Help |
 | `q`, `Ctrl+C` | Quit (asks first if there are unsaved changes) |
 
@@ -96,6 +97,7 @@ line_numbers   = true
 tree_guides    = true
 tree_width     = 34
 truecolor      = "auto"      # "auto" | "always" | "never"
+color_theme    = "quickdiff" # "quickdiff" | "one-dark" | "night-owl" | "github-dark"
 tab_width      = 4
 indent         = { default = "4 spaces", go = "tab", makefile = "tab" }
 
@@ -107,6 +109,8 @@ command = "gopls"
 ```
 
 Built-in language servers (each skipped if its binary isn't on `PATH`): gopls, rust-analyzer, typescript-language-server, pyright-langserver and clangd. Add others with `[lsp.<name>] command = "…"  args = […]  filetypes = ["ext", …]`.
+
+**Themes:** `Ctrl+T` opens the theme picker: Quick Diff (default), One Dark, Night Owl and GitHub Dark. Moving through the list previews each theme live; `Enter` keeps it, `Esc` goes back. The pick is remembered and wins over `color_theme`; `[theme]` overrides apply on top of whichever theme is active.
 
 The tree width and the last filter and view are remembered in `$XDG_STATE_HOME/quickdiff/state.toml`.
 

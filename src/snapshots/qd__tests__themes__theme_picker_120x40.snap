@@ -1,0 +1,44 @@
+---
+source: src/tests.rs
+expression: s
+---
+ Files  all [f]                   │ cmd/quickdiff/main.go  modified                                  +3 −2  unified [s]
+ ▾ cmd/                        •1 │    1    1    package main
+ │ ▾ quickdiff/                •1 │    2    2
+ │ │   main.go                  M │    3    3    import (
+ ▾ internal/                   •6 │    4    4        "fmt"
+ │ ▾ diff/                     •1 │    5    5        "os"
+ │ │   hunk.go                  A │    6    6
+ │ │   parser.go                  │    7    7        "example.com/quickdiff/internal/ui"
+ │ ▾ git/                      •1 │    8    8    )
+ │ │   status.go                  │    9    9
+ │ │   watch.go                 A │   10╭──────────────────────────────────────╮
+ │ ▾ tree/                     •2 │   11│ Color theme                          │]); err != nil {
+ │ │   node.go                    │   12│ ✓ Quick Diff                ■■■■■■■  │ err)
+ │ │   tree.go                  M │     │   One Dark                  ■■■■■■■  │
+ │ │   tree_test.go             A │     │   Night Owl                 ■■■■■■■  │ != nil {
+ │ ▾ ui/                       •2 │     │   GitHub Dark               ■■■■■■■  │ "quickdiff:", err)
+ │ │   help.go                  D │   13│ ↑↓ preview · Enter keep · Esc cancel │
+ │ │   keys.go                    │   14╰──────────────────────────────────────╯
+ │ │   model.go                 M │   15   16    }
+   .gitignore                     │
+   go.mod                         │
+   Makefile                       │
+   README.md                      │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+                                  │
+──────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────
+ ◧  ⎇ main  1/7 changed  +18 −9                                                                                    ▲  ▼

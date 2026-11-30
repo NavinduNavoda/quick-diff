@@ -210,6 +210,9 @@ impl App {
                 if self.dialog.is_some() || self.prompt.is_some() {
                     return;
                 }
+                if self.theme_picker_click(x, y) {
+                    return;
+                }
                 if self.menu_click(x, y) {
                     return;
                 }
@@ -293,6 +296,9 @@ impl App {
             }
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let up = m.kind == MouseEventKind::ScrollUp;
+                if self.theme_picker_wheel(up) {
+                    return;
+                }
                 if self.scroll_popup(up) {
                     self.needs_render = true;
                     return;
