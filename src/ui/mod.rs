@@ -183,6 +183,7 @@ pub fn render(app: &mut App, f: &mut Frame) {
     popup::render(app, buf, area);
     app.render_menu(buf, area);
     app.render_theme_picker(buf, area);
+    app.render_icon_picker(buf, area);
     let prompt_cursor = app.render_prompt(buf, area);
     // The terminal cursor: the name prompt's, the shell's, or the editor's.
     if let Some((x, y)) = prompt_cursor {

@@ -1,6 +1,6 @@
 // Milestone 7: hover and go to definition (with the fake server).
 import { describe, test, expect, afterEach } from 'bun:test'
-import { makeRepo, launch, screen, waitFor, treeRow, fakeLspXdg, STARTUP, STEP, type App, type Repo, type Xdg } from './helpers'
+import { makeRepo, launch, screen, waitFor, treeRow, fakeLspXdg, STARTUP, STEP, type App, type Repo, type Xdg, cells } from './helpers'
 
 let app: App | null = null
 let repo: Repo | null = null
@@ -46,7 +46,8 @@ describe('m7 hover and definition', () => {
     const a = await start()
     const s = await screen(a.s)
     const y = s.split('\n').findIndex((l) => l.includes('func main'))
-    const x = [...s.split('\n')[y]].join('').indexOf('main()')
+    const row = s.split('\n')[y]
+    const x = cells(row.slice(0, row.indexOf('main()'))).length
     // SGR mouse motion (1-based coordinates); +1 for the trimmed leading newline row
     a.s.writeRaw(`\x1b[<35;${x + 2};${y + 1}M`)
     await a.s.waitForText('main is the entry point of the program.', { timeout: 5000 })

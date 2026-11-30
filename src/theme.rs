@@ -125,6 +125,15 @@ pub const PALETTES: &[Palette] = &[
     },
 ];
 
+/// An RGB color at the terminal's depth (truecolor, or nearest xterm-256).
+pub fn rgb_color(v: Rgb, truecolor: bool) -> Color {
+    if truecolor {
+        Color::Rgb(v[0], v[1], v[2])
+    } else {
+        Color::Indexed(nearest_256(v))
+    }
+}
+
 /// The palette with this id, if there is one.
 pub fn palette(id: &str) -> Option<&'static Palette> {
     PALETTES.iter().find(|p| p.id == id)

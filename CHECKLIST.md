@@ -224,3 +224,7 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 ## Color themes (added after v0.1.0)
 - [x] One Dark, Night Owl and GitHub Dark alongside the default
 - [x] Ctrl+T picker with live preview, Enter keeps / Esc reverts, remembered across runs, `color_theme` config key
+
+## File-tree icons (added after v0.3.1)
+- [x] Folder icons (closed and open) and per-file-type icons (≈200 types), with an unknown-file icon
+- [x] Ctrl+K icon-set picker: None (default), Symbols, Emoji; remembered; `icon_theme` config key

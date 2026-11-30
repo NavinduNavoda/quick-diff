@@ -11,6 +11,8 @@ mod fileops;
 mod filetree;
 mod git;
 mod hover;
+mod icon_picker;
+mod icons;
 mod live;
 mod lsp;
 mod lsp_app;

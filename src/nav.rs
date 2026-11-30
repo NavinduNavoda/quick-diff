@@ -213,6 +213,9 @@ impl App {
                 if self.theme_picker_click(x, y) {
                     return;
                 }
+                if self.icon_picker_click(x, y) {
+                    return;
+                }
                 if self.menu_click(x, y) {
                     return;
                 }
@@ -307,6 +310,9 @@ impl App {
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let up = m.kind == MouseEventKind::ScrollUp;
                 if self.theme_picker_wheel(up) {
+                    return;
+                }
+                if self.icon_picker_wheel(up) {
                     return;
                 }
                 if self.scroll_popup(up) {

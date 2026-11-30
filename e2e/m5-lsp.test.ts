@@ -1,6 +1,6 @@
 // Milestone 5: LSP core (with the fake server).
 import { describe, test, expect, afterEach } from 'bun:test'
-import { makeRepo, launch, screen, bottomBar, waitFor, treeRow, makeXdg, fakeLspXdg, expectStays, STARTUP, STEP, type App, type Repo, type Xdg } from './helpers'
+import { makeRepo, launch, screen, bottomBar, waitFor, treeRow, makeXdg, fakeLspXdg, expectStays, STARTUP, STEP, type App, type Repo, type Xdg, cells } from './helpers'
 
 let app: App | null = null
 let repo: Repo | null = null
@@ -41,10 +41,10 @@ describe('m5 lsp', () => {
     // the message shows under the line while the cursor is on it
     expect(s).toContain('BROKEN is not allowed here')
     // the tree's status letter turns red for files with errors
-    const row = s.split('\n').findIndex((l) => /main\.go\s+M/.test([...l].slice(0, 34).join('')))
+    const row = s.split('\n').findIndex((l) => /main\.go\s+M/.test(cells(l).slice(0, 34).join('')))
     const red = (await a.s.text({ only: { foreground: '#ed8b8b' } })).trim().split('\n')
     const full = (await a.s.text()).trim().split('\n')
-    const redRow = red[full.findIndex((l) => /main\.go\s+M/.test([...l].slice(0, 34).join('')))] ?? ''
+    const redRow = red[full.findIndex((l) => /main\.go\s+M/.test(cells(l).slice(0, 34).join('')))] ?? ''
     expect(row).toBeGreaterThan(0)
     expect([...redRow].slice(0, 34).join('')).toMatch(/M/)
     for (let i = 0; i < 6; i++) await a.s.press('backspace')
