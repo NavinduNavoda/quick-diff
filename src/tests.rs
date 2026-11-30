@@ -1488,3 +1488,135 @@ mod m6 {
         assert!(h.app.completion.is_none());
     }
 }
+
+mod m7 {
+    use super::*;
+    use serde_json::json;
+
+    fn loc(path: &std::path::Path, line: u32, ch: u32) -> serde_json::Value {
+        json!({"uri": crate::lsp::convert::path_to_uri(path), "range": {"start": {"line": line, "character": ch}, "end": {"line": line, "character": ch}}})
+    }
+
+    fn editing_main(h: &mut Harness) {
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        for _ in 0..9 {
+            h.key(KeyCode::Down);
+        }
+    }
+
+    #[test]
+    fn single_result_jumps_and_ctrl_o_returns() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        editing_main(&mut h);
+        h.app.def_gen = 1;
+        let target = r.path().join("internal/tree/node.go");
+        h.app
+            .on_definition_response("cmd/quickdiff/main.go".into(), 1, loc(&target, 2, 1));
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("internal/tree/node.go")
+        );
+        assert!(h.app.editing);
+        assert_eq!(h.app.edit_position(), Some((3, 2)));
+        assert_eq!(h.app.jumps.len(), 1);
+        h.key_mod(KeyCode::Char('o'), KeyModifiers::CONTROL);
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("cmd/quickdiff/main.go")
+        );
+        assert_eq!(h.app.edit_position(), Some((10, 1)));
+    }
+
+    #[test]
+    fn target_line_sits_a_third_down() {
+        let long: String = (1..=200).map(|i| format!("var v{i} = {i}\n")).collect();
+        let r = TestRepo::new(
+            &[("a.go", "package a\n"), ("b.go", &long)],
+            &[("a.go", Some("package a\n\nvar x = 1\n"))],
+        );
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        h.app.def_gen = 1;
+        h.app
+            .on_definition_response("a.go".into(), 1, loc(&r.path().join("b.go"), 149, 0));
+        let s = h.draw();
+        let row = s
+            .lines()
+            .position(|l| l.contains("var v150 = 150"))
+            .unwrap();
+        // 37 content rows; a third is 12 → row 13 on screen (after the title)
+        assert_eq!(row, 1 + 12, "{s}");
+    }
+
+    #[test]
+    fn several_results_open_a_picker() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        editing_main(&mut h);
+        h.app.def_gen = 1;
+        let a = r.path().join("internal/tree/node.go");
+        let b = r.path().join("internal/tree/tree.go");
+        h.app.on_definition_response(
+            "cmd/quickdiff/main.go".into(),
+            1,
+            json!([loc(&a, 2, 0), loc(&b, 3, 5)]),
+        );
+        let s = h.draw();
+        assert!(s.contains("internal/tree/node.go:3"), "{s}");
+        assert!(s.contains("internal/tree/tree.go:4"));
+        h.key(KeyCode::Down);
+        h.key(KeyCode::Enter);
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("internal/tree/tree.go")
+        );
+        assert_eq!(h.app.edit_position(), Some((4, 6)));
+    }
+
+    #[test]
+    fn outside_repo_opens_read_only() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        editing_main(&mut h);
+        let ext = tempfile::tempdir().unwrap();
+        let f = ext.path().join("fmt.go");
+        std::fs::write(&f, "package fmt\n\nfunc Println() {}\n").unwrap();
+        h.app.def_gen = 1;
+        h.app
+            .on_definition_response("cmd/quickdiff/main.go".into(), 1, loc(&f, 2, 5));
+        let p = h.app.current_path().unwrap();
+        assert!(p.starts_with("(outside repo)/"), "{p}");
+        assert!(!h.app.editing, "read-only: no edit mode");
+        let s = h.draw();
+        assert!(s.contains("fmt.go  unchanged"));
+        assert!(s.contains("func Println() {}"));
+        assert!(s.contains("(outside repo)/"));
+        h.chars("e");
+        assert!(bar(&h.draw()).contains("outside the repo — read-only"));
+    }
+
+    #[test]
+    fn hover_popup_renders_above_the_line() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        editing_main(&mut h);
+        h.app.hover = Some(crate::hover::Hover {
+            lines: crate::completion::markdown_lines(
+                "```go\nfunc main()\n```\n\nmain is the entry point.",
+            ),
+            at: crate::hover::HoverAt::Cursor,
+            scroll: 0,
+        });
+        let s = h.draw();
+        let cur = s.lines().position(|l| l.contains("func main() {")).unwrap();
+        let text = s
+            .lines()
+            .position(|l| l.contains("main is the entry point."))
+            .unwrap();
+        assert!(text < cur, "{s}");
+        h.key(KeyCode::Esc);
+        assert!(h.app.hover.is_none());
+        assert!(h.app.editing);
+    }
+}
