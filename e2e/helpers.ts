@@ -476,3 +476,12 @@ export async function expectStays(s: Session, pred: (t: string) => boolean, ms =
     if (!pred(t)) throw new Error(`condition stopped holding; screen:\n${t}`)
   }
 }
+
+export const FAKE_LSP = resolve(import.meta.dir, 'fake-lsp.ts')
+
+/** XDG dirs whose config points `[lsp.go]` at the fake server. */
+export function fakeLspXdg(extra = ''): Xdg {
+  const x = makeXdg()
+  x.writeConfig(`[lsp.go]\ncommand = "bun"\nargs = [${JSON.stringify(FAKE_LSP)}]\n${extra}`)
+  return x
+}
