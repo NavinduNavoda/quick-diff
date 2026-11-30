@@ -37,7 +37,7 @@ use crate::git::repo::GitRepo;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "quickdiff",
+    name = "qd",
     version,
     about = "Quick Diff: see what changed in a git repo and fix it in place"
 )]
@@ -87,7 +87,7 @@ fn main() -> ExitCode {
     let (repo, preselect) = match GitRepo::discover(&path) {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("quickdiff: {e}");
+            eprintln!("qd: {e}");
             return ExitCode::from(1);
         }
     };
@@ -99,7 +99,7 @@ fn main() -> ExitCode {
     {
         Ok(rt) => rt,
         Err(e) => {
-            eprintln!("quickdiff: {e}");
+            eprintln!("qd: {e}");
             return ExitCode::from(2);
         }
     };
@@ -111,7 +111,7 @@ fn main() -> ExitCode {
     match result {
         Ok(Ok(())) => ExitCode::SUCCESS,
         Ok(Err(e)) => {
-            eprintln!("quickdiff: {e:#}");
+            eprintln!("qd: {e:#}");
             ExitCode::from(2)
         }
         Err(_) => ExitCode::from(2),
@@ -123,8 +123,8 @@ fn init_logging(level: &str) -> Option<tracing_appender::non_blocking::WorkerGua
     std::fs::create_dir_all(&dir).ok()?;
     let appender = tracing_appender::rolling::never(&dir, "quickdiff.log");
     let (nb, guard) = tracing_appender::non_blocking(appender);
-    let filter = tracing_subscriber::EnvFilter::try_new(format!("quickdiff={level}"))
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("quickdiff=info"));
+    let filter = tracing_subscriber::EnvFilter::try_new(format!("qd={level}"))
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("qd=info"));
     tracing_subscriber::fmt()
         .with_writer(nb)
         .with_ansi(false)

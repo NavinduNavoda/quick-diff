@@ -2,7 +2,7 @@
 
 ## What was built
 
-`quickdiff` is a Rust TUI (ratatui + crossterm) that shows a git repo's file tree and the diff of the selected file vs `HEAD`, with in-place editing, live file watching and language-server features. All eight milestones of `docs/spec/main-spec.md` are done. Each passed its gate (fmt, clippy `-D warnings`, `cargo test`, the whole tuistory e2e suite) and is tagged `m1` … `m8`.
+`qd` (Quick Diff) is a Rust TUI (ratatui + crossterm) that shows a git repo's file tree and the diff of the selected file vs `HEAD`, with in-place editing, live file watching and language-server features. All eight milestones of `docs/spec/main-spec.md` are done. Each passed its gate (fmt, clippy `-D warnings`, `cargo test`, the whole tuistory e2e suite) and is tagged `m1` … `m8`.
 
 | Milestone | Delivered |
 |---|---|
@@ -56,7 +56,7 @@ All of these are recorded with their reasons in `DECISIONS.md`. The notable ones
 
 ```sh
 cargo install --path .          # or: cargo build --release
-quickdiff [PATH]                # inside a git repo
+qd [PATH]                       # inside a git repo
 
 # full gate
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test

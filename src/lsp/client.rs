@@ -52,7 +52,7 @@ pub fn spawn(
     let name = command.to_string();
     tokio::spawn(async move {
         while let Some(v) = rx.recv().await {
-            tracing::trace!(target: "quickdiff::lsp", "→ {name}: {v}");
+            tracing::trace!(target: "qd::lsp", "→ {name}: {v}");
             if stdin.write_all(&encode(&v)).await.is_err() || stdin.flush().await.is_err() {
                 break;
             }
@@ -72,7 +72,7 @@ pub fn spawn(
             while let Some(m) = dec.next_message() {
                 match m {
                     Ok(v) => {
-                        tracing::trace!(target: "quickdiff::lsp", "← {name}: {v}");
+                        tracing::trace!(target: "qd::lsp", "← {name}: {v}");
                         let ev = Event {
                             server,
                             generation,

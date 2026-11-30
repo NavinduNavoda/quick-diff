@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
 
-export const BIN = resolve(import.meta.dir, '../target/debug/quickdiff')
+export const BIN = resolve(import.meta.dir, '../target/debug/qd')
 export const STARTUP = 5000
 export const STEP = 2000
 

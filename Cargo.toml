@@ -6,6 +6,11 @@ rust-version = "1.100"
 description = "A fast terminal git diff viewer with in-place editing and LSP"
 license = "MIT"
 
+# Installs as `qd` (the product is still Quick Diff / quickdiff).
+[[bin]]
+name = "qd"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = "1.0.105"
 arboard = { version = "3.7.0", default-features = false }

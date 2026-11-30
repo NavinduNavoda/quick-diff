@@ -80,3 +80,6 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Performance checks are `#[ignore]`d tests** (`cargo test --release -- --ignored perf`), because debug-build timings say nothing about the budgets.
 - **License:** MIT, the default from §17 (still to be confirmed).
 - **The screenshot** (`docs/screenshot.png`) was captured with `tuistory screenshot` on the e2e fixture repo.
+
+## After v0.1.0
+- **The binary installs as `qd`** (user request), instead of `quickdiff` plus an optional `qd` alias. The product is still Quick Diff, and the crate, config/state/log directories (`quickdiff/`) and terminal title keep that name. Messages, `--help` and `--version` say `qd`, and the not-a-repo error is `qd: not a git repository: <path>`.

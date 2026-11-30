@@ -61,7 +61,7 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] `q`/`Ctrl+C` quit; `t` shows/hides Files [m1]
 
 ## §10 Git
-- [x] `Repository::discover` from the CLI path; not a repo → `quickdiff: not a git repository: <path>`, exit 1 [m1]
+- [x] `Repository::discover` from the CLI path; not a repo → `qd: not a git repository: <path>`, exit 1 [m1]
 - [x] Empty repo with no HEAD: every file is added [m1]
 - [x] Status compares working content with the HEAD blob; git2 status finds candidates (untracked included, ignored excluded) [m1]
 - [x] Submodules show as one row that can't be opened [m1]
@@ -209,6 +209,6 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] `cargo clippy -- -D warnings` and `cargo fmt --check` pass; CI on ubuntu-latest with Bun via `oven-sh/setup-bun` [m8]
 
 ## §16.8 Release
-- [x] README: `cargo install --path .`, the `qd` alias, a screenshot, key bindings [m8]
+- [x] README: `cargo install --path .` (installs `qd`), a screenshot, key bindings [m8]
 - [x] Release profile with `lto = true` [m8]
 - [x] Static `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` binaries (`scripts/build-release.sh`, release workflow) [m8]

@@ -135,7 +135,7 @@ describe('m8 cli and config', () => {
 
   test('--version, --help and usage errors', async () => {
     const v = await run(['--version'])
-    expect(v.out).toContain('quickdiff 0.1.0')
+    expect(v.out).toContain('qd 0.1.0')
     expect(v.code).toBe(0)
     const h = await run(['--help'])
     expect(h.out).toContain('--no-lsp')

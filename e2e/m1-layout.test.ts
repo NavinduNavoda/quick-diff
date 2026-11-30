@@ -94,7 +94,7 @@ describe('m1 layout', () => {
     const s = await launchTerminal({ command: BIN, args: [dir], cols: 100, rows: 10, cwd: dir })
     try {
       await s.waitForExit(STARTUP)
-      expect(s.readAll()).toContain(`quickdiff: not a git repository: ${dir}`)
+      expect(s.readAll()).toContain(`qd: not a git repository: ${dir}`)
       expect(s.exitInfo?.exitCode).toBe(1)
     } finally {
       s.close()

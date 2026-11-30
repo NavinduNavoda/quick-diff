@@ -14,4 +14,4 @@ jobs:
       - run: ./scripts/build-release.sh
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/quickdiff-*-unknown-linux-musl
+          files: dist/qd-*-unknown-linux-musl

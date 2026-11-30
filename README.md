@@ -1,6 +1,6 @@
 # Quick Diff
 
-`quickdiff` is a small terminal tool for checking a git repo's diff and fixing it in place. It shows a live file tree with the changed files highlighted, and a diff of the selected file (working tree vs `HEAD`) that you can edit directly, with syntax highlighting and language-server support (completion, diagnostics, hover, go to definition). Files are watched, so changes from your editor, an AI agent or `git checkout` show up immediately.
+Quick Diff (`qd`) is a small terminal tool for checking a git repo's diff and fixing it in place. It shows a live file tree with the changed files highlighted, and a diff of the selected file (working tree vs `HEAD`) that you can edit directly, with syntax highlighting and language-server support (completion, diagnostics, hover, go to definition). Files are watched, so changes from your editor, an AI agent or `git checkout` show up immediately.
 
 ![quickdiff showing a modified Go file](docs/screenshot.png)
 
@@ -12,18 +12,14 @@ Linux only (x86_64 and aarch64).
 cargo install --path .
 ```
 
-Optionally add a short alias to your shell profile:
-
-```sh
-alias qd=quickdiff
-```
+This installs the `qd` binary into `~/.cargo/bin`.
 
 Static binaries for `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` are built by `scripts/build-release.sh` (needs `cargo-zigbuild` and zig) and attached to tagged GitHub releases.
 
 ## Usage
 
 ```
-quickdiff [PATH]            # repo dir, or a file inside a repo (opens with that file selected)
+qd [PATH]                   # repo dir, or a file inside a repo (opens with that file selected)
   --split | --unified
   --hunks | --full
   --changed                 # start with the "changed only" filter
@@ -37,7 +33,7 @@ Exit codes: 0 for success, 1 for a usage error or not being in a repo, 2 for an 
 
 ## Key bindings
 
-Press `?` inside quickdiff for the full list.
+Press `?` inside `qd` for the full list.
 
 | Keys | Action |
 |---|---|
