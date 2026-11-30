@@ -212,3 +212,7 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] README: `cargo install --path .` (installs `qd`), a screenshot, key bindings [m8]
 - [x] Release profile with `lto = true` [m8]
 - [x] Static `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` binaries (`scripts/build-release.sh`, release workflow) [m8]
+
+## Integrated terminal (added after v0.1.0)
+- [x] Ctrl+J opens a shell panel at the bottom (open/focus/hide), shell keeps running while hidden
+- [x] Colors, attributes, wide chars, cursor, scrollback (wheel), resize with the panel, drag-to-resize (persisted)

@@ -138,15 +138,23 @@ pub fn render(app: &mut App, f: &mut Frame) {
     for x in 0..l.width {
         put(buf, x, l.sep_y, "─", fg(theme.border), x + 1);
     }
-    if let Some(dx) = l.divider {
-        put(buf, dx, l.sep_y, "┴", fg(theme.border), dx + 1);
-    }
+    // The terminal panel sits between the panes and the separator; the
+    // tree divider joins its header instead of the separator.
+    let term_cursor = match l.term {
+        Some(tr) => app.render_terminal(buf, tr, l.divider),
+        None => {
+            if let Some(dx) = l.divider {
+                put(buf, dx, l.sep_y, "┴", fg(theme.border), dx + 1);
+            }
+            None
+        }
+    };
     statusbar::render(app, buf, Rect::new(0, l.bar_y, l.width, 1));
     popup::render(app, buf, area);
-    // The terminal cursor is shown only in edit mode, as a bar.
+    // The terminal cursor: the editor's bar in edit mode, or the shell's.
     if app.help.is_none()
         && app.dialog.is_none()
-        && let Some((x, y)) = app.cursor_screen()
+        && let Some((x, y)) = term_cursor.or_else(|| app.cursor_screen())
     {
         f.set_cursor_position((x, y));
     }

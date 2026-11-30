@@ -1811,3 +1811,118 @@ mod unreadable {
         assert!(h.draw().contains("binary file added (1 KB)"));
     }
 }
+
+mod terminal {
+    use super::*;
+    use crate::app::Focus;
+    use crate::terminal::Term;
+
+    fn ctrl_j(h: &mut Harness) {
+        h.key_mod(KeyCode::Char('j'), KeyModifiers::CONTROL);
+    }
+
+    /// Open the panel with a fake (process-less) terminal showing `bytes`.
+    fn with_detached(h: &mut Harness, bytes: &[u8]) {
+        let l = h.app.layout_with_terminal(true);
+        let r = l.term.unwrap();
+        let mut t = Term::detached(r.height - 1, r.width);
+        t.process(bytes);
+        h.app.term = Some(t);
+        h.app.term_open = true;
+        h.app.focus = Focus::Terminal;
+    }
+
+    #[test]
+    fn snapshots_terminal_panel() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let (_r, mut h) = Harness::fixture(w, ht);
+            with_detached(&mut h, b"$ git status --short\r\n M cmd/quickdiff/main.go\r\n?? internal/diff/hunk.go\r\n$ ");
+            let s = h.draw();
+            assert!(s.contains("─ Terminal ─"), "{s}");
+            assert!(s.contains("?? internal/diff/hunk.go"));
+            insta::assert_snapshot!(format!("terminal_panel_{w}x{ht}"), s);
+        }
+    }
+
+    #[test]
+    fn panel_takes_space_from_the_panes() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let before = h.app.diff_rows_height();
+        with_detached(&mut h, b"");
+        assert_eq!(h.app.term_rows(), 14, "35% of 40");
+        assert_eq!(h.app.diff_rows_height(), before - 14);
+        let s = h.draw();
+        let header = s.lines().position(|l| l.starts_with("─ Terminal")).unwrap();
+        assert_eq!(header, 38 - 14);
+        // the tree divider joins the panel header, not the bottom separator
+        assert_eq!(s.lines().nth(header).unwrap().chars().nth(34), Some('┴'));
+        assert_eq!(s.lines().nth(38).unwrap().chars().nth(34), Some('─'));
+    }
+
+    #[test]
+    fn keys_go_to_the_terminal_and_ctrl_j_toggles() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.app.term_shell = Some("/bin/sh".into());
+        ctrl_j(&mut h);
+        assert!(h.app.term_open);
+        assert_eq!(h.app.focus, Focus::Terminal);
+        h.draw();
+        // q, Tab, f… go to the shell instead of quitting/toggling
+        h.chars("echo qd-term-ok-$((40+2))");
+        h.key(KeyCode::Enter);
+        h.pump_until("shell output", |a| {
+            a.term
+                .as_ref()
+                .is_some_and(|t| t.parser.screen().contents().contains("qd-term-ok-42"))
+        });
+        assert!(!h.app.quit);
+        assert!(h.draw().contains("qd-term-ok-42"));
+        // Ctrl+J while focused hides it; the shell keeps running
+        ctrl_j(&mut h);
+        assert!(!h.app.term_open);
+        assert_eq!(h.app.focus, Focus::Tree);
+        assert!(h.app.term.is_some());
+        // Ctrl+J again brings the same session back
+        ctrl_j(&mut h);
+        assert!(h.draw().contains("qd-term-ok-42"));
+        // with the panel open but focus elsewhere, Ctrl+J focuses it
+        h.app.focus = Focus::Diff;
+        ctrl_j(&mut h);
+        assert!(h.app.term_open && h.app.focus == Focus::Terminal);
+        // exiting the shell closes the panel
+        h.chars("exit");
+        h.key(KeyCode::Enter);
+        h.pump_until("shell exit", |a| a.term.is_none());
+        assert!(!h.app.term_open);
+        assert_ne!(h.app.focus, Focus::Terminal);
+    }
+
+    #[test]
+    fn dragging_the_header_resizes() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        with_detached(&mut h, b"");
+        let s = h.draw();
+        let y = s.lines().position(|l| l.starts_with("─ Terminal")).unwrap() as u16;
+        use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+        let ev = |kind, row| {
+            Msg::Mouse(MouseEvent {
+                kind,
+                column: 50,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        h.app.update(ev(MouseEventKind::Down(MouseButton::Left), y));
+        h.app
+            .update(ev(MouseEventKind::Drag(MouseButton::Left), 30));
+        h.app.update(ev(MouseEventKind::Up(MouseButton::Left), 30));
+        assert_eq!(h.app.term_height, Some(8));
+        assert_eq!(h.app.state.term_height, Some(8));
+        // can't squeeze the panes below 5 rows
+        h.draw();
+        h.app
+            .update(ev(MouseEventKind::Down(MouseButton::Left), 30));
+        h.app.update(ev(MouseEventKind::Drag(MouseButton::Left), 0));
+        assert_eq!(h.app.term_height, Some(33));
+    }
+}
