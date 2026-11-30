@@ -22,7 +22,7 @@ About 13k lines of Rust (including tests) plus the TypeScript e2e suite and a fa
 | Layer | Count |
 |---|---|
 | Unit tests (modules: diff, split, syntax, tree, editor ops/cursor/undo, LSP framing and encodings, registry, completion, hover, config, theme, backend) | 70 |
-| App tests on git2-built temp repos (behaviour, integration with the real watcher, mouse, editor flows) | 57 |
+| App tests on git2-built temp repos (behaviour, integration with the real watcher, mouse, editor flows) | 55 |
 | Snapshot tests (`insta` + `TestBackend`, 120×40 and 70×30: modified file, hunks, split, directory, changed filter, narrow overlay, completion below/flipped, dirty buffer, conflict banner) | 11 test functions, 19 snapshots |
 | Performance checks (`--ignored`, release) | 2 |
 | End-to-end tuistory tests (`e2e/m1`…`m8`, real binary, fake LSP) | 77, plus 1 gopls smoke test (skipped here: gopls isn't installed) |
