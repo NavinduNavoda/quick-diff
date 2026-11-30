@@ -174,6 +174,19 @@ describe('m4 editor', () => {
     expect(await screen(a.s)).not.toMatch(/Ln \d+, Col \d+/)
   })
 
+  test('an unchanged image shows a message instead of garbage', async () => {
+    repo = makeRepo({ head: { 'logo.png': '\x89PNG\r\n\x1a\n\u0000\u0000IHDR', 'a.txt': 'a\n' }, modify: { 'a.txt': 'b\n' } })
+    app = await launch(repo)
+    await app.s.waitForText('1/1 changed', { timeout: STARTUP })
+    await app.s.click('logo.png')
+    const s = await app.s.waitForText("binary file (1 KB) — can't show as text", { timeout: STEP })
+    expect(s).toContain('logo.png  unchanged')
+    expect(s).not.toContain('IHDR')
+    await app.s.press('tab')
+    await app.s.press('e')
+    await app.s.waitForText("binary file — can't edit", { timeout: STEP })
+  })
+
   test('a binary file refuses editing', async () => {
     repo = makeRepo({ head: { 'img.bin': 'a\u0000b' }, modify: { 'img.bin': 'a\u0000bc' } })
     app = await launch(repo)

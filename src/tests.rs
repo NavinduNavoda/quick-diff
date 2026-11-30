@@ -1772,3 +1772,40 @@ accent = "#ff0000"
         assert!(per < Duration::from_millis(8), "{per:?} per keystroke");
     }
 }
+
+mod unreadable {
+    use super::*;
+
+    #[test]
+    fn unchanged_binary_and_non_utf8_files_show_a_message() {
+        let png: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01";
+        let r = TestRepo::new(&[("a.txt", "x\n")], &[]);
+        std::fs::write(r.path().join("logo.png"), png).unwrap();
+        std::fs::write(r.path().join("latin1.txt"), b"caf\xe9\n").unwrap();
+        r.commit("add images");
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.select("logo.png");
+        let s = h.draw();
+        assert!(s.contains("logo.png  unchanged"), "{s}");
+        assert!(s.contains("binary file (1 KB) — can't show as text"), "{s}");
+        assert!(!s.contains("PNG"), "no garbage rows:\n{s}");
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        assert!(!h.app.editing);
+        assert!(bar(&h.draw()).contains("binary file — can't edit"));
+        h.select("latin1.txt");
+        let s = h.draw();
+        assert!(
+            s.contains("not UTF-8 text (1 KB) — can't show as text"),
+            "{s}"
+        );
+    }
+
+    #[test]
+    fn untracked_binary_shows_a_message() {
+        let r = TestRepo::new(&[("a.txt", "x\n")], &[("new.bin", Some("a\0b"))]);
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.select("new.bin");
+        assert!(h.draw().contains("binary file added (1 KB)"));
+    }
+}

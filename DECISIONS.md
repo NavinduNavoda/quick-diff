@@ -83,3 +83,4 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 
 ## After v0.1.0
 - **The binary installs as `qd`** (user request), instead of `quickdiff` plus an optional `qd` alias. The product is still Quick Diff, and the crate, config/state/log directories (`quickdiff/`) and terminal title keep that name. Messages, `--help` and `--version` say `qd`, and the not-a-repo error is `qd: not a git repository: <path>`.
+- **Unchanged binary or non-UTF-8 files** are detected when selected (the status scan only checks changed files). The view shows `binary file (N KB) — can't show as text` or `not UTF-8 text (N KB) — can't show as text` instead of trying to render them; unreadable files say `can't read this file`.

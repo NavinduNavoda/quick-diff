@@ -810,10 +810,43 @@ impl App {
         if info.submodule {
             return View::message("submodule — can't be opened");
         }
+        let kb = |b: u64| b.div_ceil(1024);
+        // Unchanged files never had their content checked by the status scan:
+        // look before treating one as text.
+        if info.status != Status::Deleted && !info.binary && !self.buffers.contains_key(&path) {
+            let bytes = match self.external.get(&path) {
+                Some(abs) => std::fs::read(abs).ok(),
+                None => status::read_work(&self.root, &path),
+            };
+            match bytes {
+                Some(b) if status::is_binary(&b) => {
+                    if let Some(i) = self.files.get_mut(&path) {
+                        i.binary = true;
+                        i.new_size = b.len() as u64;
+                    }
+                    if info.status == Status::Clean {
+                        let what = if b[..b.len().min(8000)].contains(&0) {
+                            "binary file"
+                        } else {
+                            "not UTF-8 text"
+                        };
+                        return View::message(&format!(
+                            "{what} ({} KB) — can't show as text",
+                            kb(b.len() as u64)
+                        ));
+                    }
+                    return View::message(&format!("binary file ({} KB)", kb(b.len() as u64)));
+                }
+                None => return View::message("can't read this file"),
+                _ => {}
+            }
+        }
         if info.binary {
-            let kb = |b: u64| b.div_ceil(1024);
             return View::message(&match info.status {
-                Status::Clean => format!("binary file ({} KB)", kb(info.new_size)),
+                Status::Clean => format!(
+                    "binary file ({} KB) — can't show as text",
+                    kb(info.new_size)
+                ),
                 Status::Added => format!("binary file added ({} KB)", kb(info.new_size)),
                 Status::Deleted => format!("binary file deleted ({} KB)", kb(info.old_size)),
                 Status::Modified => format!(
@@ -823,7 +856,10 @@ impl App {
                 ),
             });
         }
-        let (diff, deleted) = if info.status == Status::Deleted || !self.ensure_buffer(&path) {
+        if info.status != Status::Deleted && !self.ensure_buffer(&path) {
+            return View::message("can't open this file as text");
+        }
+        let (diff, deleted) = if info.status == Status::Deleted {
             self.ensure_head(&path);
             let Some(Some(h)) = self.heads.get(&path) else {
                 return View::message("");
