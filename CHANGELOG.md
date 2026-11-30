@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/NavinduNavoda/quick-diff/compare/v0.3.1...v0.4.0) (2026-11-30)
+
+
+### Features
+
+* **diff:** add a scrollbar to the diff pane ([8046a96](https://github.com/NavinduNavoda/quick-diff/commit/8046a965d152350adde684355dbc41a6df45b29e))
+* **diff:** add a scrollbar to the diff pane ([6fbd0fa](https://github.com/NavinduNavoda/quick-diff/commit/6fbd0fa53e81ea404c826fc38d834c856bdab5dc))
+* **hover:** underline the identifier under the mouse while ctrl is held ([844b1bb](https://github.com/NavinduNavoda/quick-diff/commit/844b1bb01c7b46b58d2f69ce0118023f767e6445))
+* **hover:** underline the identifier under the mouse while ctrl is held ([d69c1fd](https://github.com/NavinduNavoda/quick-diff/commit/d69c1fdf615af2def9865d21e439152746d45643))
+* **tree:** add file and folder icons, switchable with ctrl+k ([5dbc415](https://github.com/NavinduNavoda/quick-diff/commit/5dbc41509c58b67bb46cc5a87381c8678fd11921))
+* **tree:** add file and folder icons, switchable with ctrl+k ([014c747](https://github.com/NavinduNavoda/quick-diff/commit/014c7474450a2e791f456f40a30dad8638d5a724))
+
 ## [0.3.1](https://github.com/NavinduNavoda/quick-diff/compare/v0.3.0...v0.3.1) (2026-11-30)
 
 
