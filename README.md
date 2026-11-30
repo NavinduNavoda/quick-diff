@@ -53,8 +53,11 @@ Press `?` inside `qd` for the full list.
 | `w` | Pause or resume file watching |
 | `n` / `N` | Next / previous changed file |
 | `]` / `[` (or `▼` / `▲`) | Next / previous change |
+| `Ctrl+J` | Terminal: open (and focus) / focus / hide |
 | `?` | Help |
 | `q`, `Ctrl+C` | Quit (asks first if there are unsaved changes) |
+
+**Terminal:** `Ctrl+J` opens a shell in a panel at the bottom, in the repo root, like VS Code's panel. While it's focused every key goes to the shell; `Ctrl+J` hides it again (the shell keeps running), clicking a pane moves focus back, the wheel scrolls its history, and dragging the panel's top border resizes it (remembered). `exit` closes it.
 
 **Files pane:** `↑`/`↓` or `k`/`j` move, `Home`/`End` jump, `→`/`Enter`/`Space` open, `←` collapses or goes to the parent.
 

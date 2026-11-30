@@ -235,6 +235,8 @@ pub struct State {
     pub tree_width: Option<u16>,
     pub filter: Option<Filter>,
     pub view: Option<ViewMode>,
+    /// Height of the terminal panel, once resized.
+    pub term_height: Option<u16>,
 }
 
 impl State {
@@ -312,6 +314,7 @@ command = "zls"
             tree_width: Some(40),
             filter: Some(Filter::Changed),
             view: Some(ViewMode::Split),
+            term_height: Some(12),
         };
         let t = toml::to_string(&s).unwrap();
         assert_eq!(toml::from_str::<State>(&t).unwrap(), s);

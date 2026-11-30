@@ -17,6 +17,8 @@ mod lsp_app;
 mod nav;
 mod syntax;
 mod term;
+mod term_app;
+mod terminal;
 mod theme;
 mod ui;
 mod watch;

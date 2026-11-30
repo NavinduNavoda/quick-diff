@@ -37,6 +37,10 @@ pub enum Msg {
     WatchFailed(String),
     /// The watcher is up.
     WatchReady,
+    /// Output from the integrated terminal (session id, bytes).
+    TermOutput(u64, Vec<u8>),
+    /// The terminal's shell exited.
+    TermExited(u64),
     /// Language server traffic.
     Lsp(crate::lsp::client::Event),
     /// A timer fired (completion, resolve, hover delays).
@@ -51,6 +55,8 @@ pub enum Msg {
 pub enum Focus {
     Tree,
     Diff,
+    /// The integrated terminal panel.
+    Terminal,
 }
 
 /// Startup options from the CLI (each overrides config and state).
@@ -161,6 +167,10 @@ pub enum Hit {
     DirEntry(String),
     DiffArea,
     TreeArea,
+    /// The terminal panel's header row (drag to resize).
+    TermHeader,
+    /// The terminal panel's screen.
+    TermArea,
 }
 
 pub struct App {
@@ -260,6 +270,17 @@ pub struct App {
     /// A file shown in the tree even if the filter would hide it (after go
     /// to definition).
     pub pinned: Option<String>,
+    /// The integrated terminal (kept running while the panel is hidden).
+    pub term: Option<crate::terminal::Term>,
+    pub term_open: bool,
+    /// Panel height (header included) once the user has resized it.
+    pub term_height: Option<u16>,
+    pub term_seq: u64,
+    /// Shell to run instead of the user's default (tests).
+    pub term_shell: Option<String>,
+    /// Where focus goes back to when the panel is hidden.
+    pub focus_before_term: Focus,
+    pub dragging_term: bool,
     /// The name prompt for new file / new folder / rename.
     pub prompt: Option<crate::fileops::Prompt>,
     /// The tree's right-click menu.
@@ -382,11 +403,19 @@ impl App {
             def_gen: 0,
             external: HashMap::new(),
             pinned: None,
+            term: None,
+            term_open: false,
+            term_height: None,
+            term_seq: 0,
+            term_shell: None,
+            focus_before_term: Focus::Tree,
+            dragging_term: false,
             prompt: None,
             menu: None,
             extra_dirs: Default::default(),
         };
         app.init_lsp();
+        app.term_height = app.state.term_height;
         tracing::debug!("startup size {:?}", app.size);
         if app.layout().narrow {
             app.focus = Focus::Diff;
@@ -413,13 +442,22 @@ impl App {
     }
 
     pub fn layout(&self) -> Layout {
-        Layout::compute(
+        self.layout_with_terminal(self.term_open)
+    }
+
+    pub fn layout_with_terminal(&self, open: bool) -> Layout {
+        let l = Layout::compute(
             self.size.0,
             self.size.1,
             self.tree_visible,
             self.overlay_open,
             self.tree_width,
-        )
+        );
+        if open {
+            l.with_terminal(self.term_rows())
+        } else {
+            l
+        }
     }
 
     /// Whether the tree pane is on screen (wide: shown; narrow: overlay open).
@@ -1056,9 +1094,13 @@ impl App {
                 }
             }
             Msg::Mouse(m) => self.on_mouse(m),
+            Msg::TermOutput(id, bytes) => self.on_term_output(id, &bytes),
+            Msg::TermExited(id) => self.on_term_exited(id),
             Msg::Paste(p) => {
                 if self.prompt.is_some() {
                     self.prompt_paste(&p);
+                } else if self.focus == Focus::Terminal && self.term_open && self.dialog.is_none() {
+                    self.term_paste(&p);
                 } else if self.editing && self.dialog.is_none() {
                     self.insert_paste(&p);
                 }
@@ -1130,6 +1172,15 @@ impl App {
             self.on_help_key(k);
             return;
         }
+        // Ctrl+J toggles the terminal panel from anywhere (except dialogs).
+        if Self::is_ctrl_j(&k) && self.dialog.is_none() {
+            self.toggle_terminal();
+            return;
+        }
+        if self.focus == Focus::Terminal && self.term_open && self.dialog.is_none() {
+            self.on_term_key(k);
+            return;
+        }
         if self.on_modal_key(k) {
             return;
         }
@@ -1172,7 +1223,7 @@ impl App {
                 if self.tree_shown() {
                     self.focus = match self.focus {
                         Focus::Tree => Focus::Diff,
-                        Focus::Diff => Focus::Tree,
+                        Focus::Diff | Focus::Terminal => Focus::Tree,
                     };
                 }
                 return;
@@ -1225,6 +1276,7 @@ impl App {
         match self.focus {
             Focus::Tree => self.on_tree_key(k),
             Focus::Diff => self.on_diff_key(k),
+            Focus::Terminal => self.on_term_key(k),
         }
     }
 
@@ -1356,6 +1408,7 @@ impl App {
         self.state.view = Some(self.view_mode);
         self.save_state();
         self.lsp_shutdown();
+        self.term = None; // kills the shell
     }
 
     pub fn close_editor_popups(&mut self) {

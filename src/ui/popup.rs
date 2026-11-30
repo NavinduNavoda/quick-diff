@@ -23,6 +23,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("s", "unified ↔ split"),
             ("w", "pause or resume file watching"),
             ("n / N", "next / previous changed file"),
+            ("Ctrl+J", "terminal: open / focus / hide"),
             ("?", "this help"),
             ("q, Ctrl+C", "quit"),
             ("Ctrl+Z", "suspend"),

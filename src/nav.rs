@@ -216,6 +216,8 @@ impl App {
                 if matches!(
                     hit,
                     Some(Hit::FilterToggle)
+                        | Some(Hit::TermHeader)
+                        | Some(Hit::TermArea)
                         | Some(Hit::FilesButton)
                         | Some(Hit::PrevChange)
                         | Some(Hit::NextChange)
@@ -228,6 +230,17 @@ impl App {
                     return;
                 }
                 match hit {
+                    Some(Hit::TermHeader) => {
+                        self.leave_edit_mode();
+                        self.dragging_term = true;
+                    }
+                    Some(Hit::TermArea) => {
+                        self.leave_edit_mode();
+                        if self.focus != Focus::Terminal {
+                            self.focus_before_term = self.focus;
+                        }
+                        self.focus = Focus::Terminal;
+                    }
                     Some(Hit::Divider) => self.dragging_divider = true,
                     Some(Hit::TreeRow(id)) => {
                         self.leave_edit_mode();
@@ -258,13 +271,18 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                if self.dragging_divider {
+                if self.dragging_term {
+                    self.drag_term(y);
+                } else if self.dragging_divider {
                     self.set_tree_width(x);
                 } else {
                     self.drag_diff(x, y);
                 }
             }
             MouseEventKind::Up(MouseButton::Left) => {
+                if self.dragging_term {
+                    self.end_term_drag();
+                }
                 if self.dragging_divider {
                     self.dragging_divider = false;
                     self.state.tree_width = Some(self.tree_width);
@@ -277,6 +295,10 @@ impl App {
                 let up = m.kind == MouseEventKind::ScrollUp;
                 if self.scroll_popup(up) {
                     self.needs_render = true;
+                    return;
+                }
+                if matches!(hit, Some(Hit::TermArea) | Some(Hit::TermHeader)) {
+                    self.term_wheel(up);
                     return;
                 }
                 let horizontal = m.modifiers.contains(KeyModifiers::SHIFT);
