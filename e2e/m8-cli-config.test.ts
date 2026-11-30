@@ -4,7 +4,7 @@ import { launchTerminal } from 'tuistory'
 import { tmpdir } from 'node:os'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { makeRepo, launch, screen, waitFor, makeXdg, treeRow, expectStays, BIN, STARTUP, STEP, type App, type Repo, type Xdg } from './helpers'
+import { makeRepo, launch, screen, waitFor, makeXdg, treeRow, expectStays, BIN, STARTUP, STEP, type App, type Repo, type Xdg, cells } from './helpers'
 
 let app: App | null = null
 let repo: Repo | null = null
@@ -110,13 +110,13 @@ describe('m8 cli and config', () => {
     app.s.writeRaw('\x1b[<0;35;10M')
     app.s.writeRaw('\x1b[<32;45;10M')
     app.s.writeRaw('\x1b[<0;45;10m')
-    await waitFor(app.s, (t) => t.split('\n').some((l) => [...l][44] === '┴'))
+    await waitFor(app.s, (t) => t.split('\n').some((l) => cells(l)[44] === '┴'))
     await app.s.press('q')
     await app.s.waitForExit(STEP)
     app.close()
     app = await launch(repo, { xdg })
     const s = await app.s.waitForText('1/7 changed', { timeout: STARTUP })
-    expect(s.split('\n').some((l) => [...l][44] === '┴')).toBe(true)
+    expect(s.split('\n').some((l) => cells(l)[44] === '┴')).toBe(true)
   })
 
   test('the last view and filter persist', async () => {

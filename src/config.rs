@@ -70,6 +70,8 @@ pub struct Config {
     pub truecolor: String,
     /// Built-in color theme: quickdiff, one-dark, night-owl, github-dark.
     pub color_theme: Option<String>,
+    /// File-tree icons: none (default), symbols, emoji.
+    pub icon_theme: Option<String>,
     pub tab_width: usize,
     pub indent: HashMap<String, String>,
     pub theme: HashMap<String, String>,
@@ -87,6 +89,7 @@ impl Default for Config {
             tree_width: 34,
             truecolor: "auto".into(),
             color_theme: None,
+            icon_theme: None,
             tab_width: 4,
             indent: HashMap::new(),
             theme: HashMap::new(),
@@ -242,6 +245,8 @@ pub struct State {
     pub term_height: Option<u16>,
     /// The theme last picked with Ctrl+T.
     pub theme: Option<String>,
+    /// The icon set last picked with Ctrl+K.
+    pub icons: Option<String>,
 }
 
 impl State {
@@ -321,6 +326,7 @@ command = "zls"
             view: Some(ViewMode::Split),
             term_height: Some(12),
             theme: Some("night-owl".into()),
+            icons: Some("emoji".into()),
         };
         let t = toml::to_string(&s).unwrap();
         assert_eq!(toml::from_str::<State>(&t).unwrap(), s);

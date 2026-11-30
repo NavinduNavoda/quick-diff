@@ -54,11 +54,19 @@ pub fn render(app: &mut App, buf: &mut Buffer, r: Rect) {
             let g = if app.cfg.tree_guides { "│ " } else { "  " };
             x = put(buf, x, y, g, fg(t.border), r.right());
         }
+        // Arrow (folders only), then the icon and a space (unless icons are off).
         if node.is_dir {
             let arrow = if node.expanded { "▾ " } else { "▸ " };
             x = put(buf, x, y, arrow, fg(t.dim), r.right());
         } else {
             x = put(buf, x, y, "  ", Style::default(), r.right());
+        }
+        if let Some((icon, st)) =
+            app.icon_set
+                .icon(&node.name, node.is_dir, node.expanded, &t, app.truecolor)
+        {
+            x = put(buf, x, y, icon, st, r.right());
+            x = put(buf, x, y, " ", Style::default(), r.right());
         }
         // Right column.
         let info = app.files.get(&node.path);

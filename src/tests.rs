@@ -323,11 +323,21 @@ impl Harness {
 }
 
 pub fn buffer_text(b: &ratatui::buffer::Buffer) -> String {
+    use unicode_width::UnicodeWidthStr;
     let mut out = String::new();
     for y in 0..b.area.height {
         let mut line = String::new();
+        let mut skip = 0;
         for x in 0..b.area.width {
-            line.push_str(b[(x, y)].symbol());
+            // The cell after a two-column character is hidden behind it, as
+            // on a real terminal.
+            if skip > 0 {
+                skip -= 1;
+                continue;
+            }
+            let sym = b[(x, y)].symbol();
+            skip = sym.width().saturating_sub(1);
+            line.push_str(sym);
         }
         out.push_str(line.trim_end());
         out.push('\n');
@@ -1669,7 +1679,7 @@ accent = "#ff0000"
         assert!(s.contains("@@ -"));
         assert!(!s.contains("│ ▾ quickdiff/"), "no guides");
         assert!(s.contains("  ▾ quickdiff/"));
-        assert_eq!(s.lines().nth(1).unwrap().chars().nth(40), Some('│'));
+        assert_eq!(char_at_col(s.lines().nth(1).unwrap(), 40), Some('│'));
         assert_eq!(h.app.theme.accent, ratatui::style::Color::Rgb(255, 0, 0));
         // without line numbers the code starts after the sign column
         let row = s.lines().find(|l| l.contains("args := os.Args")).unwrap();
@@ -2405,7 +2415,7 @@ mod scrollbar {
             .lines()
             .skip(1)
             .take(37)
-            .map(|l| l.chars().nth(119).unwrap_or(' '))
+            .map(|l| char_at_col(l, 119).unwrap_or(' '))
             .collect();
         assert!(col.starts_with('█'), "thumb at the top: {col}");
         assert!(col.ends_with('│'));
@@ -2413,7 +2423,7 @@ mod scrollbar {
         assert!(h.app.geom.unwrap().code_x + h.app.geom.unwrap().code_w <= 119);
         // a short file has no scrollbar
         let (_r2, mut h2) = Harness::fixture(120, 40);
-        assert!(h2.draw().lines().nth(1).unwrap().chars().nth(119) != Some('█'));
+        assert!(char_at_col(h2.draw().lines().nth(1).unwrap(), 119) != Some('█'));
         assert!(h2.app.scrollbar.is_none());
     }
 
@@ -2486,5 +2496,66 @@ mod scrollbar {
         );
         assert!(h.app.editing);
         assert!(h.app.scroll_y > 0);
+    }
+}
+
+/// The character at screen column `col` of a `buffer_text` line (two-column
+/// characters such as the tree's emoji count as two columns).
+pub fn char_at_col(line: &str, col: usize) -> Option<char> {
+    use unicode_width::UnicodeWidthChar;
+    let mut c = 0;
+    for ch in line.chars() {
+        let w = ch.width().unwrap_or(0);
+        if c == col {
+            return Some(ch);
+        }
+        c += w;
+        if c > col {
+            return None;
+        }
+    }
+    None
+}
+
+mod icon_sets {
+    use super::*;
+    use crate::icons::IconSet;
+
+    #[test]
+    fn ctrl_k_picks_icons_but_stays_hover_in_edit_mode() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        assert_eq!(h.app.icon_set, IconSet::None, "no icons by default");
+        assert!(h.draw().contains("│ │   main.go"));
+        h.key_mod(KeyCode::Char('k'), KeyModifiers::CONTROL);
+        assert!(h.app.icon_picker.is_some());
+        let s = h.draw();
+        assert!(s.contains("File icons") && s.contains("Symbols") && s.contains("Emoji"));
+        h.key(KeyCode::Down);
+        assert_eq!(h.app.icon_set, IconSet::Symbols);
+        assert!(h.draw().contains("◆ main.go"));
+        h.key(KeyCode::Down);
+        assert_eq!(h.app.icon_set, IconSet::Emoji);
+        assert!(h.draw().contains("🐹 main.go"));
+        h.key(KeyCode::Enter);
+        assert_eq!(h.app.state.icons.as_deref(), Some("emoji"));
+        // in edit mode Ctrl+K is still hover, not the picker
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        assert!(h.app.editing);
+        h.key_mod(KeyCode::Char('k'), KeyModifiers::CONTROL);
+        assert!(h.app.icon_picker.is_none());
+        assert!(h.app.lsp.diag_full, "hover/diagnostic path ran");
+    }
+
+    #[test]
+    fn symbols_from_config() {
+        let r = TestRepo::fixture();
+        let cfg = Config::parse("icon_theme = \"symbols\"\n").unwrap();
+        let mut h = Harness::new(&r, cfg, Options::default(), 120, 40);
+        let s = h.draw();
+        assert!(
+            s.contains("▾ □ cmd/") && s.contains("│ │   ◆ main.go"),
+            "{s}"
+        );
     }
 }

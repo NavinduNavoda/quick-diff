@@ -183,6 +183,10 @@ pub struct App {
     pub truecolor: bool,
     /// Ctrl+T: the theme picker, when open.
     pub theme_picker: Option<crate::theme_picker::ThemePicker>,
+    /// The file-tree icon set.
+    pub icon_set: crate::icons::IconSet,
+    /// Ctrl+K: the icon-set picker, when open.
+    pub icon_picker: Option<crate::icon_picker::IconPicker>,
     pub opts: Options,
     pub repo: GitRepo,
     pub root: PathBuf,
@@ -323,6 +327,13 @@ impl App {
             .filter(|id| crate::theme::palette(id).is_some())
             .unwrap_or_else(|| crate::theme::PALETTES[0].id.to_string());
         let theme = Theme::named(&theme_id, &cfg.theme, truecolor);
+        // Icons: the last one picked (state), else config, else none.
+        let icon_set = state
+            .icons
+            .as_deref()
+            .or(cfg.icon_theme.as_deref())
+            .and_then(crate::icons::IconSet::from_id)
+            .unwrap_or_default();
         let root = repo.root.clone();
         // First frame: index only (fast). The full scan fills in the rest.
         let files: BTreeMap<String, FileInfo> = repo
@@ -351,6 +362,8 @@ impl App {
             theme_id,
             truecolor,
             theme_picker: None,
+            icon_set,
+            icon_picker: None,
             opts,
             repo,
             root,
@@ -1193,6 +1206,10 @@ impl App {
             self.on_theme_picker_key(k);
             return;
         }
+        if self.icon_picker.is_some() {
+            self.on_icon_picker_key(k);
+            return;
+        }
         if self.menu.is_some() {
             self.on_menu_key(k);
             return;
@@ -1215,6 +1232,11 @@ impl App {
         }
         // File operations (anywhere, including edit mode).
         match k.code {
+            // Ctrl+K outside edit mode (in edit mode it's hover).
+            KeyCode::Char('k') if ctrl && !alt => {
+                self.open_icon_picker();
+                return;
+            }
             KeyCode::Char('t') if ctrl && !alt => {
                 self.leave_edit_mode();
                 self.open_theme_picker();

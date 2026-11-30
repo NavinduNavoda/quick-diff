@@ -458,11 +458,24 @@ export function longFile(changed: boolean): string {
 }
 
 /** Left (tree) and right (diff) halves of the screen, split at `divider`. */
+/**
+ * A screen line as terminal cells: two-column characters (the tree's emoji
+ * icons) take two entries, so indexes match screen columns.
+ */
+export function cells(line: string): string[] {
+  const out: string[] = []
+  for (const ch of line) {
+    out.push(ch)
+    if (/\p{Emoji_Presentation}/u.test(ch)) out.push('')
+  }
+  return out
+}
+
 export function treePane(text: string, divider = 34): string[] {
-  return text.split('\n').map((l) => [...l].slice(0, divider).join(''))
+  return text.split('\n').map((l) => cells(l).slice(0, divider).join(''))
 }
 export function diffPane(text: string, divider = 34): string[] {
-  return text.split('\n').map((l) => [...l].slice(divider + 1).join(''))
+  return text.split('\n').map((l) => cells(l).slice(divider + 1).join(''))
 }
 export function treeRow(text: string, name: string, divider = 34): string {
   return treePane(text, divider).find((l) => l.includes(name)) ?? ''

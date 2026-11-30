@@ -13,6 +13,7 @@ import {
   STEP,
   type App,
   type Repo,
+  cells,
 } from './helpers'
 
 let app: App | null = null
@@ -247,7 +248,7 @@ describe('m2 navigation', () => {
     repo = longRepo()
     app = await launch(repo)
     let s = await app.s.waitForText('a/long.go  modified', { timeout: STARTUP })
-    const bar = (t: string) => t.split('\n').slice(2, 39).map((l) => [...l][119] ?? ' ').join('')
+    const bar = (t: string) => t.split('\n').slice(2, 39).map((l) => cells(l)[119] ?? ' ').join('')
     expect(bar(s)).toMatch(/^█+│+$/)
     // click near the bottom of the track: one page down
     app.s.writeRaw('\x1b[<0;120;38M')
@@ -271,7 +272,7 @@ describe('m2 navigation', () => {
     app.s.writeRaw('\x1b[<0;35;10M')
     app.s.writeRaw('\x1b[<32;46;10M')
     app.s.writeRaw('\x1b[<0;46;10m')
-    const s = await waitFor(app.s, (t) => t.split('\n').some((l) => [...l][45] === '┴'))
-    expect([...s.split('\n')[1]][45]).toBe('│')
+    const s = await waitFor(app.s, (t) => t.split('\n').some((l) => cells(l)[45] === '┴'))
+    expect(cells(s.split('\n')[1])[45]).toBe('│')
   })
 })

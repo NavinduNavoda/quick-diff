@@ -1,7 +1,7 @@
 // File operations from the tree: right-click menu, F2, Ctrl+N, Ctrl+Shift+N.
 import { describe, test, expect, afterEach } from 'bun:test'
 import { existsSync, statSync } from 'node:fs'
-import { makeRepo, launch, screen, waitFor, treeRow, treePane, STARTUP, STEP, type App, type Repo } from './helpers'
+import { makeRepo, launch, screen, waitFor, treeRow, treePane, STARTUP, STEP, type App, type Repo, cells } from './helpers'
 
 let app: App | null = null
 let repo: Repo | null = null
@@ -21,8 +21,9 @@ async function start(): Promise<App> {
 /** Right-click the tree row containing `name` (SGR mouse, 1-based). */
 async function rightClick(a: App, name: string) {
   const lines = (await a.s.text()).split('\n')
-  const y = lines.findIndex((l) => [...l].slice(0, 34).join('').includes(name))
-  const x = [...lines[y]].join('').indexOf(name)
+  const y = lines.findIndex((l) => cells(l).slice(0, 34).join('').includes(name))
+  // screen column of the name (emoji icons are two columns wide)
+  const x = cells(lines[y].slice(0, lines[y].indexOf(name))).length
   a.s.writeRaw(`\x1b[<2;${x + 1};${y}M`)
   a.s.writeRaw(`\x1b[<2;${x + 1};${y}m`)
 }

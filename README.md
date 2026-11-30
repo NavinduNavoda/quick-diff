@@ -55,12 +55,15 @@ Press `?` inside `qd` for the full list.
 | `]` / `[` (or `▼` / `▲`) | Next / previous change |
 | `Ctrl+J` | Terminal: open (and focus) / focus / hide |
 | `Ctrl+T` | Color theme picker (live preview) |
+| `Ctrl+K` | File icon set: none / symbols / emoji (outside edit mode) |
 | `?` | Help |
 | `q`, `Ctrl+C` | Quit (asks first if there are unsaved changes) |
 
 **Terminal:** `Ctrl+J` opens a shell in a panel at the bottom, in the repo root, like VS Code's panel. While it's focused every key goes to the shell; `Ctrl+J` hides it again (the shell keeps running), clicking a pane moves focus back, the wheel scrolls its history, and dragging the panel's top border resizes it (remembered). `exit` closes it.
 
 **Files pane:** `↑`/`↓` or `k`/`j` move, `Home`/`End` jump, `→`/`Enter`/`Space` open, `←` collapses or goes to the parent.
+
+**Icons:** the tree shows file and folder icons, with no Nerd Font needed. They're off by default; `Ctrl+K` (outside edit mode, where it's hover) picks a set, with live preview: **None** (default), **Symbols** (plain Unicode colored per language: `■`/`□` folders, `◆` code, `⚙` config, `≡` docs, `◩` images, `◇` unknown…) or **Emoji** (📁/📂 folders, 🦀 Rust, 🐹 Go, 🐍 Python, 🐳 Docker, 📄 unknown…, needs a color emoji font). The pick is remembered; `icon_theme` in the config sets the default.
 
 **File operations:** right-click a folder for New file / New folder / Rename / Delete, a file for Rename / Delete, or empty tree space for a new file or folder at the root. Shortcuts: `Ctrl+N` new file and `Ctrl+Shift+N` new folder (in the selected folder, or the selected file's folder), `F2` rename. New-file names may include `/` to create folders on the way; deleting asks for confirmation. (`Ctrl+Shift+N` needs a terminal with the kitty keyboard protocol, otherwise it arrives as `Ctrl+N`; use the right-click menu there.)
 
@@ -98,6 +101,7 @@ tree_guides    = true
 tree_width     = 34
 truecolor      = "auto"      # "auto" | "always" | "never"
 color_theme    = "quickdiff" # "quickdiff" | "one-dark" | "night-owl" | "github-dark"
+icon_theme     = "none"      # "none" | "symbols" | "emoji"
 tab_width      = 4
 indent         = { default = "4 spaces", go = "tab", makefile = "tab" }
 
