@@ -146,6 +146,7 @@ pub fn render(app: &mut App, f: &mut Frame) {
     }
 
     app.geom = None;
+    app.scrollbar = None;
     // Area hits go first so the finer regions drawn inside them win.
     app.hits.push((l.diff, Hit::DiffArea));
     diff_view::render(app, buf, l.diff);

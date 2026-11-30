@@ -3,23 +3,23 @@ source: src/tests.rs
 expression: s
 ---
  cmd/quickdiff/main.go  modified                                +3 −2
-    1    1    package main
-    2    2
-    3    3    import (
-    4    4        "fmt"
-    5    5        "os"
-    6    6
-    7    7        "example.com/quickdiff/internal/ui"
-    8    8    )
-    9    9
-   10   10    func main() {
-   11       −     if err := ui.Run(os.Args[1:]); err != nil {
-   12       −         fmt.Fprintln(os.Stderr, err)
-        11  +     args := os.Args[1:]
-        12  +     if err := ui.Run(args); err != nil {
-        13  +         fmt.Fprintln(os.Stderr, "quickdiff:", err)
-   13   14            os.Exit(1)
-   14   15        }
+    1    1    package main                                           █
+    2    2                                                           █
+    3    3    import (                                               █
+    4    4        "fmt"                                              █
+    5    5        "os"                                               █
+    6    6                                                           █
+    7    7        "example.com/quickdiff/internal/ui"                █
+    8    8    )                                                      █
+    9    9                                                           █
+   10   10    func main() {                                          █
+   11       −     if err := ui.Run(os.Args[1:]); err != nil {        █
+   12       −         fmt.Fprintln(os.Stderr, err)                   █
+        11  +     args := os.Args[1:]                                █
+        12  +     if err := ui.Run(args); err != nil {               █
+        13  +         fmt.Fprintln(os.Stderr, "quickdiff:", err)     █
+   13   14            os.Exit(1)                                     █
+   14   15        }                                                  │
 ─ Terminal ───────────────────────────────────────────────────────────
 $ git status --short
  M cmd/quickdiff/main.go

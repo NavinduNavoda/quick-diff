@@ -3,32 +3,32 @@ source: src/tests.rs
 expression: s
 ---
  long.go  modified ●                            Ln 80, Col 16  +80 −1
-        54  + var v54 = 54
-        55  + var v55 = 55
-        56  + var v56 = 56
-        57  + var v57 = 57
-        58  + var v58 = 58
-        59  + var v59 = 59
-        60  + var v60 = 60
-        61  + var v61 = 61
-        62  + var v62 = 62
-        63  + var v63 = 63
-        64  + var v64 = 64
-        65  + var v65 = 65
-        66  + var v66 = 66
-        67  + var v67 = 67
-        68  + var v68 = 68
-        69  + var v69 = 69
-        70  + var v70 = 70
-        71  + var v71 = 71
-        72  + var v72 = 72
-        73  + var v73 = 73
+        54  + var v54 = 54                                           │
+        55  + var v55 = 55                                           │
+        56  + var v56 = 56                                           │
+        57  + var v57 = 57                                           │
+        58  + var v58 = 58                                           │
+        59  + var v59 = 59                                           │
+        60  + var v60 = 60                                           │
+        61  + var v61 = 61                                           │
+        62  + var v62 = 62                                           │
+        63  + var v63 = 63                                           │
+        64  + var v64 = 64                                           │
+        65  + var v65 = 65                                           │
+        66  + var v66 = 66                                           │
+        67  + var v67 = 67                                           │
+        68  + var v68 = 68                                           │
+        69  + var v69 = 69                                           │
+        70  + var v70 = 70                                           │
+        71  + var v71 = 71                                           │
+        72  + var v72 = 72                                           █
+        73  + var v73 = 73                                           █
         74  + var v7╭────────────────────────────────────────────────╮
         75  + var v7│ ƒ  Println   func(a ...any) (n int, err error) │
         76  + var v7│ ƒ  Printf                                      │
         77  + var v7│ ◈  Stringer                                    │
         78  + var v7│ π  Version                                     │
         79  + var v7╰────────────────────────────────────────────────╯
-        80  + var v80 = 80 x.
+        80  + var v80 = 80 x.                                        █
 ──────────────────────────────────────────────────────────────────────
  ▤  1/1 changed  +80 −1                                          ▲  ▼

@@ -109,3 +109,8 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Built-in themes:** Quick Diff (the spec's palette, default), One Dark, Night Owl and GitHub Dark. Each is a full palette for the spec's color tokens, modelled on the original editor theme. The mapping is by role: keywords → `accent_400`, functions → `accent_300`, strings → `str`, numbers and modified status → `mod`, diff backgrounds as tints of add/del over the background.
 - **Ctrl+T** opens the picker (not while the terminal panel has focus, where Ctrl+T goes to the shell). ↑/↓/wheel preview live, Enter or a click keeps the theme, Esc or a click outside reverts.
 - **Precedence:** the last pick (`state.toml`, `theme`) > `color_theme` in `config.toml` > the default. Unknown ids fall back to the default. `[theme]` token overrides apply on top of any theme.
+
+## Diff scrollbar (after v0.3.1)
+- **A one-column scrollbar** on the right edge of the diff pane, shown only when the content is taller than the view. The content is drawn one column narrower while it's shown, so nothing hides under it (including the editor cursor).
+- **Looks:** track `│` in `border`, thumb `█` in `lineno` (`dim` while dragging). The thumb size is proportional to the visible share, at least one row. After next-change navigation scrolls past the end, the thumb stays at the bottom.
+- **Mouse:** clicking above or below the thumb pages (80% of the view, like `PgUp`/`PgDn`); dragging the thumb scrolls proportionally, keeping the grabbed point under the mouse. Clicking it doesn't leave edit mode.

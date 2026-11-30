@@ -15,6 +15,7 @@ mod live;
 mod lsp;
 mod lsp_app;
 mod nav;
+mod scrollbar;
 mod syntax;
 mod term;
 mod term_app;
