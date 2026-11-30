@@ -87,6 +87,37 @@ impl FileTree {
         }
     }
 
+    /// Add a (possibly empty) directory, keeping children sorted.
+    pub fn insert_dir(&mut self, path: &str) {
+        let mut parent = ROOT;
+        let mut acc = String::new();
+        for (i, part) in path.split('/').filter(|p| !p.is_empty()).enumerate() {
+            if !acc.is_empty() {
+                acc.push('/');
+            }
+            acc.push_str(part);
+            if let Some(&id) = self.by_path.get(&acc) {
+                parent = id;
+                continue;
+            }
+            let id = self.nodes.len();
+            self.nodes.push(Node {
+                name: part.to_string(),
+                path: acc.clone(),
+                is_dir: true,
+                children: Vec::new(),
+                parent: Some(parent),
+                changes: 0,
+                expanded: false,
+                depth: i as u16,
+            });
+            self.nodes[parent].children.push(id);
+            self.by_path.insert(acc.clone(), id);
+            parent = id;
+        }
+        self.sort();
+    }
+
     fn sort(&mut self) {
         let keys: Vec<(bool, String)> = self
             .nodes

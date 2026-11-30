@@ -85,3 +85,12 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **The binary installs as `qd`** (user request), instead of `quickdiff` plus an optional `qd` alias. The product is still Quick Diff, and the crate, config/state/log directories (`quickdiff/`) and terminal title keep that name. Messages, `--help` and `--version` say `qd`, and the not-a-repo error is `qd: not a git repository: <path>`.
 - **Unchanged binary or non-UTF-8 files** are detected when selected (the status scan only checks changed files). The view shows `binary file (N KB) — can't show as text` or `not UTF-8 text (N KB) — can't show as text` instead of trying to render them; unreadable files say `can't read this file`.
 - **Unchanged files show only the new line-number column** (user request): both numbers would always be equal. Changed, added and deleted files keep both columns; an unchanged file grows the old column as soon as an edit changes it.
+
+## Tree file operations (after v0.1.0)
+- **Right-click menu:** folders get New file / New folder / Rename / Delete; files get Rename / Delete; empty tree space gets New file / New folder at the repo root. The menu opens at the click and takes ↑/↓/Enter, clicks, and closes on any other key or click.
+- **Shortcuts:** `Ctrl+N` new file and `Ctrl+Shift+N` new folder, in the selected folder (or the selected file's folder); `F2` renames the selection. They work in edit mode too (leaving it first). Without the kitty keyboard protocol, terminals send `Ctrl+Shift+N` as `Ctrl+N`.
+- **Names** are typed into a prompt popup. New file/folder names may contain `/` (creating intermediate folders); rename takes a plain name. Empty names, `.`, `..`, `.git` and existing paths are refused with a toast, and the prompt stays open to fix it.
+- **New files open in edit mode** right away. New empty folders stay visible in the tree (git doesn't track empty folders) until they're deleted or gain files.
+- **Rename moves open buffers**, unsaved edits included, and closes/reopens them with the language server. No rename detection, so the old path shows as deleted and the new one as added until committed.
+- **Delete** always asks first (`Delete <path>? [y]es [n]o`, with the file count for folders). It removes from disk directly, not to a trash folder. Open buffers under the path are dropped.
+- **After each operation** the app rescans synchronously, so the tree and statuses are right immediately. Files under `(outside repo)/` can't be changed.

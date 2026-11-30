@@ -18,6 +18,12 @@ use crate::git::status::{self, Status};
 pub enum Dialog {
     /// Quitting with unsaved buffers: `[s]ave all  [d]iscard  [c]ancel`.
     Quit(usize),
+    /// Confirm deleting a file or a folder (with this many files).
+    Delete {
+        path: String,
+        is_dir: bool,
+        files: usize,
+    },
 }
 
 /// Where code is drawn in the diff pane (recorded while rendering).
@@ -565,6 +571,17 @@ impl App {
 
     /// Dialog and conflict-banner keys. Returns true when consumed.
     pub fn on_modal_key(&mut self, k: KeyEvent) -> bool {
+        if let Some(Dialog::Delete { path, is_dir, .. }) = self.dialog.clone() {
+            match k.code {
+                KeyCode::Char('y') | KeyCode::Char('Y') => {
+                    self.dialog = None;
+                    self.delete_path(&path, is_dir);
+                }
+                KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => self.dialog = None,
+                _ => {}
+            }
+            return true;
+        }
         if let Some(Dialog::Quit(_)) = self.dialog {
             match k.code {
                 KeyCode::Char('s') | KeyCode::Char('S') => {

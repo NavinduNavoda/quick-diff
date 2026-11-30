@@ -1811,3 +1811,232 @@ mod unreadable {
         assert!(h.draw().contains("binary file added (1 KB)"));
     }
 }
+
+mod fileops {
+    use super::*;
+    use crate::git::status::Status;
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    fn mouse(h: &mut Harness, kind: MouseEventKind, x: u16, y: u16) {
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind,
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+
+    fn type_name(h: &mut Harness, name: &str) {
+        // clear whatever is there, then type and confirm
+        h.key_mod(KeyCode::Char('u'), KeyModifiers::CONTROL);
+        h.chars(name);
+        h.key(KeyCode::Enter);
+    }
+
+    fn row_of(screen: &str, needle: &str) -> u16 {
+        screen
+            .lines()
+            .position(|l| l.chars().take(34).collect::<String>().contains(needle))
+            .unwrap() as u16
+    }
+
+    #[test]
+    fn ctrl_n_creates_a_file_in_the_selected_folder_and_edits_it() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        h.select("internal/tree/node.go");
+        h.key_mod(KeyCode::Char('n'), KeyModifiers::CONTROL);
+        let s = h.draw();
+        assert!(s.contains("New file in internal/tree/"), "{s}");
+        type_name(&mut h, "cache.go");
+        assert!(r.path().join("internal/tree/cache.go").is_file());
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("internal/tree/cache.go")
+        );
+        assert_eq!(h.app.files["internal/tree/cache.go"].status, Status::Added);
+        assert!(h.app.editing, "starts editing the new file");
+        h.chars("package tree");
+        h.key_mod(KeyCode::Char('s'), KeyModifiers::CONTROL);
+        assert_eq!(
+            std::fs::read_to_string(r.path().join("internal/tree/cache.go")).unwrap(),
+            "package tree"
+        );
+    }
+
+    #[test]
+    fn ctrl_shift_n_creates_an_empty_folder_that_shows_in_the_tree() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        h.select("internal");
+        h.key_mod(
+            KeyCode::Char('N'),
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        );
+        assert!(h.draw().contains("New folder in internal/"));
+        type_name(&mut h, "store");
+        assert!(r.path().join("internal/store").is_dir());
+        let s = h.draw();
+        assert!(
+            s.contains("internal/store/"),
+            "the empty folder is selected\n{s}"
+        );
+        assert!(s.contains("▸ store/"), "{s}");
+        // and new files can go straight into it
+        h.key_mod(KeyCode::Char('n'), KeyModifiers::CONTROL);
+        type_name(&mut h, "db.go");
+        assert!(r.path().join("internal/store/db.go").is_file());
+    }
+
+    #[test]
+    fn new_file_with_a_path_creates_intermediate_folders() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        h.select("go.mod");
+        h.key_mod(KeyCode::Char('n'), KeyModifiers::CONTROL);
+        assert!(h.draw().contains("New file in the repo root"));
+        type_name(&mut h, "docs/guide/intro.md");
+        assert!(r.path().join("docs/guide/intro.md").is_file());
+        assert_eq!(h.app.current_path().as_deref(), Some("docs/guide/intro.md"));
+    }
+
+    #[test]
+    fn f2_renames_a_file_and_keeps_unsaved_edits() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        // unsaved edit in main.go
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        h.chars("// draft\n");
+        h.key(KeyCode::Esc);
+        assert!(h.app.is_dirty("cmd/quickdiff/main.go"));
+        h.key(KeyCode::F(2));
+        let s = h.draw();
+        assert!(s.contains("Rename cmd/quickdiff/main.go"), "{s}");
+        type_name(&mut h, "app.go");
+        assert!(!r.path().join("cmd/quickdiff/main.go").exists());
+        assert!(r.path().join("cmd/quickdiff/app.go").is_file());
+        assert_eq!(
+            h.app.current_path().as_deref(),
+            Some("cmd/quickdiff/app.go")
+        );
+        let b = &h.app.buffers["cmd/quickdiff/app.go"];
+        assert!(b.dirty && b.rope.to_string().starts_with("// draft\n"));
+        // no rename detection: the old path is deleted, the new one added
+        assert_eq!(h.app.files["cmd/quickdiff/main.go"].status, Status::Deleted);
+        assert_eq!(h.app.files["cmd/quickdiff/app.go"].status, Status::Added);
+    }
+
+    #[test]
+    fn rename_a_folder_moves_its_files() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        h.select("internal/diff/parser.go");
+        h.draw(); // opens parser.go's buffer
+        h.select("internal/diff");
+        h.key(KeyCode::F(2));
+        type_name(&mut h, "patch");
+        assert!(r.path().join("internal/patch/parser.go").is_file());
+        assert!(h.app.buffers.contains_key("internal/patch/parser.go"));
+        assert!(!h.app.buffers.contains_key("internal/diff/parser.go"));
+        assert_eq!(
+            h.app.tree.nodes[h.app.selected.unwrap()].path,
+            "internal/patch"
+        );
+    }
+
+    #[test]
+    fn bad_names_keep_the_prompt_open() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        h.select("internal/tree/node.go");
+        h.key(KeyCode::F(2));
+        type_name(&mut h, "tree.go");
+        assert!(h.app.prompt.is_some(), "existing name is refused");
+        assert!(bar(&h.draw()).contains("internal/tree/tree.go already exists"));
+        type_name(&mut h, "a/b.go");
+        assert!(h.app.prompt.is_some());
+        h.key(KeyCode::Esc);
+        assert!(h.app.prompt.is_none());
+    }
+
+    #[test]
+    fn delete_asks_first() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        let s = h.draw();
+        let y = row_of(&s, "README.md");
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Right), 5, y);
+        let s = h.draw();
+        assert!(s.contains("Rename") && s.contains("Delete"), "{s}");
+        assert!(!s.contains("New file"), "files get rename/delete only\n{s}");
+        h.key(KeyCode::Down);
+        h.key(KeyCode::Enter); // Delete
+        assert!(h.draw().contains("Delete README.md?"));
+        h.chars("n");
+        assert!(r.path().join("README.md").exists());
+        h.key(KeyCode::Down); // any key works without a menu
+        h.select("README.md");
+        let y = row_of(&h.draw(), "README.md");
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Right), 5, y);
+        h.key(KeyCode::Down);
+        h.key(KeyCode::Enter);
+        h.chars("y");
+        assert!(!r.path().join("README.md").exists());
+        assert_eq!(h.app.files["README.md"].status, Status::Deleted);
+    }
+
+    #[test]
+    fn delete_a_folder_with_untracked_files() {
+        let (r, mut h) = Harness::fixture(120, 40);
+        h.select("internal/git");
+        h.app.start_delete(None);
+        assert!(
+            h.draw()
+                .contains("Delete internal/git/ and the 2 files in it?")
+        );
+        h.chars("y");
+        assert!(!r.path().join("internal/git").exists());
+        assert!(
+            !h.app.files.contains_key("internal/git/watch.go"),
+            "untracked: gone"
+        );
+        assert_eq!(
+            h.app.files["internal/git/status.go"].status,
+            Status::Deleted
+        );
+    }
+
+    #[test]
+    fn folder_and_empty_area_menus() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        let s = h.draw();
+        mouse(
+            &mut h,
+            MouseEventKind::Down(MouseButton::Right),
+            5,
+            row_of(&s, "internal/"),
+        );
+        let s = h.draw();
+        for item in ["New file", "New folder", "Rename", "Delete", "Ctrl+N", "F2"] {
+            assert!(s.contains(item), "{item}\n{s}");
+        }
+        // clicking "New folder" opens the prompt for internal/
+        let (x, y) = crate::tests::cell_of_text(&s, "New folder");
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), x + 1, y);
+        assert!(h.draw().contains("New folder in internal/"));
+        h.key(KeyCode::Esc);
+        // the empty area below the tree: new file / folder at the root
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Right), 5, 35);
+        let s = h.draw();
+        assert!(s.contains("New file") && !s.contains("Rename"), "{s}");
+        h.key(KeyCode::Enter);
+        assert!(h.draw().contains("New file in the repo root"));
+    }
+}
+
+/// Screen cell (column, row) where `needle` starts.
+pub fn cell_of_text(screen: &str, needle: &str) -> (u16, u16) {
+    let n: Vec<char> = needle.chars().collect();
+    for (y, l) in screen.lines().enumerate() {
+        let chars: Vec<char> = l.chars().collect();
+        if let Some(x) = (0..chars.len()).find(|&i| chars[i..].starts_with(&n)) {
+            return (x as u16, y as u16);
+        }
+    }
+    panic!("{needle} not on screen");
+}
