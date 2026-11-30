@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/NavinduNavoda/quick-diff/compare/v0.3.0...v0.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **ui:** show control characters as symbols instead of sending them raw ([20b0f4e](https://github.com/NavinduNavoda/quick-diff/commit/20b0f4e23f401e74feb47b0da047556d67d906a7))
+* **ui:** show control characters as symbols instead of sending them raw ([67e13e5](https://github.com/NavinduNavoda/quick-diff/commit/67e13e566c9ff351693773b170154118c5dfb227))
+
 ## [0.3.0](https://github.com/NavinduNavoda/quick-diff/compare/v0.2.0...v0.3.0) (2026-11-30)
 
 
