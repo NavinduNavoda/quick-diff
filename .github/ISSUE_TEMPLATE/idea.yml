@@ -1,0 +1,46 @@
+name: Idea
+description: A change to qd, or a new feature. One idea per issue.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas grounded in something you actually tried to do are the easiest to act on. See [CONTRIBUTING.md](https://github.com/NavinduNavoda/quick-diff/blob/main/CONTRIBUTING.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - File tree
+        - Diff view
+        - Editor
+        - Language servers (diagnostics, completion, hover)
+        - Integrated terminal
+        - Themes
+        - Install and releases
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What's missing or gets in your way. Say what you were trying to do.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Proposed change
+      description: The smallest change that fixes it. Describe the behaviour, including any key binding.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This issue is about one idea.
+          required: true
+        - label: I searched open and closed issues for a duplicate.
+          required: true

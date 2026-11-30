@@ -1,0 +1,46 @@
+name: Bug
+description: qd did the wrong thing. One bug per issue.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep it short and put the repro first. If an agent wrote this for you, cut it down to the repro before you post. See [CONTRIBUTING.md](https://github.com/NavinduNavoda/quick-diff/blob/main/CONTRIBUTING.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `qd --version`.
+      placeholder: qd 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and OS
+      description: e.g. kitty 0.39 on Ubuntu 24.04, or tmux inside GNOME Terminal on Fedora 41.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The smallest steps that show the bug, from starting `qd`. Say what was in the repo (changed, added, deleted files) and which keys you pressed. A screenshot or `~/.local/state/quickdiff/quickdiff.log` helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What qd should have done instead.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This issue is about one problem.
+          required: true
+        - label: I searched open and closed issues for a duplicate.
+          required: true
