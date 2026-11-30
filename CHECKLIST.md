@@ -147,3 +147,23 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] Quit dialog `Unsaved changes in N files. [s]ave all  [d]iscard  [c]ancel` [m4]
 - [x] Conflict banner `File changed on disk — [r]eload  [k]eep mine` for dirty buffers [m4]
 - [x] Deleted, binary and >5 MB files can't be edited (toast with the reason) [m4]
+
+## §11.1 LSP servers
+- [x] Per-language config with built-in defaults (gopls, rust-analyzer, typescript-language-server, pyright, clangd); `enabled = false` turns one off [m5]
+- [x] Lazy start on the first file of a language; one process per (language, workspace root); root markers [m5]
+- [x] Initialize with rootUri, workspaceFolders, processId and the listed client capabilities [m5]
+- [x] Offer `positionEncodings: ["utf-8","utf-16"]`; use the server's choice; conversion in `lsp/convert.rs` [m5]
+- [x] didOpen on first use, incremental didChange with increasing versions (full sync if the server asks), didSave, didClose on quit [m5]
+- [x] JSON-RPC framing written by hand; `$/cancelRequest` helper; server requests answered [m5]
+- [x] Crash restart up to 3 times in 2 minutes, then `<cmd> stopped — LSP off for <lang>` [m5]
+- [x] Missing binary: `<cmd> not found — LSP off for <lang>`, once per session [m5]
+- [x] All LSP traffic logged at trace level [m5]
+- [x] `--no-lsp` [m5]
+
+## §11.2 Diagnostics
+- [x] Underline each range: undercurl when supported, plain underline otherwise; underline color when supported, else foreground [m5]
+- [x] Colors: error del, warning mod, info/hint accent_300 [m5]
+- [x] `●` replaces the left space of the new line-number column, in the severity color [m5]
+- [x] Message in a popup under the line while the cursor is on it (edit mode); Ctrl+K shows it in full [m5]
+- [x] Bottom bar `✖ N` / `⚠ N` for the current file [m5]
+- [x] Files with errors show their status letter in del (a `●` for clean files) [m5]

@@ -48,3 +48,13 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Copy with no selection** copies the current line (VS Code behaviour); cut likewise.
 - **Clipboard:** copy always emits OSC 52 and sets the internal register, plus arboard when a display exists; Ctrl+V reads arboard, falling back to the register.
 - **Quit dialog** says "1 file" / "N files".
+
+## Milestone 5
+- **Messages are built with `serde_json::json!`** (the full `InitializeParams` struct is unwieldy); responses and notifications are parsed with `lsp-types` (`PublishDiagnosticsParams`, and completion/hover/definition types later).
+- **Server stderr is discarded**; stdin/stdout traffic is logged at trace level.
+- **Undercurl/underline-color support** is guessed from the terminal's identity (kitty, WezTerm, foot, Alacritty, Ghostty, Contour, VTE ≥ 0.51). There's no reliable query.
+- **Diagnostics are stored in the server's encoding** and converted to char columns against the current line text when drawn. An empty range is underlined as one character.
+- **The diagnostic popup** (3 rows with its border) appears below the cursor line, or above it when there's no room. Mouse-hover diagnostics come with hover in milestone 7.
+- **Clean files with errors** have no status letter, so the tree shows a red `●` instead.
+- **On quit** the app sends didClose, `shutdown` and `exit`, then waits 100 ms for delivery before the runtime stops (any leftover process is killed on drop).
+- **Crash tests** use `FAKE_LSP_CRASH_ON_OPEN=1`, which makes the fake server exit on didOpen.
