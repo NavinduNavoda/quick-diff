@@ -1328,3 +1328,163 @@ mod m5 {
         );
     }
 }
+
+mod m6 {
+    use super::*;
+    use crate::completion::Item;
+    use serde_json::json;
+
+    fn items() -> Vec<Item> {
+        [
+            json!({"label": "Println", "kind": 3, "detail": "func(a ...any) (n int, err error)", "insertText": "Println(${1})", "insertTextFormat": 2, "sortText": "1"}),
+            json!({"label": "Printf", "kind": 3, "detail": "func(format string, a ...any)", "insertText": "Printf(${1:format}, ${2})$0", "insertTextFormat": 2, "sortText": "2"}),
+            json!({"label": "Stringer", "kind": 8, "sortText": "3"}),
+            json!({"label": "Version", "kind": 21, "sortText": "4"}),
+        ]
+        .iter()
+        .filter_map(Item::from_json)
+        .collect()
+    }
+
+    /// Edit mode on a new line after `import (` in main.go, with `fmt.` typed.
+    fn typed_fmt(h: &mut Harness) {
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        h.key(KeyCode::Down);
+        h.key(KeyCode::Down);
+        h.key(KeyCode::End);
+        h.key(KeyCode::Enter);
+        h.chars("fmt.");
+        h.app
+            .open_completion("cmd/quickdiff/main.go".into(), items(), false, false);
+    }
+
+    #[test]
+    fn snapshots_popup_below() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let (_r, mut h) = Harness::fixture(w, ht);
+            typed_fmt(&mut h);
+            let s = h.draw();
+            let cur = s.lines().position(|l| l.ends_with("fmt.")).unwrap();
+            let first = s.lines().position(|l| l.contains("ƒ  Println")).unwrap();
+            assert!(first > cur);
+            insta::assert_snapshot!(format!("completion_below_{w}x{ht}"), s);
+        }
+    }
+
+    #[test]
+    fn snapshots_popup_flipped() {
+        for (w, ht) in [(120, 40), (70, 30)] {
+            let long: String = (1..=80).map(|i| format!("var v{i} = {i}\n")).collect();
+            let r = TestRepo::new(
+                &[("long.go", "package long\n")],
+                &[("long.go", Some(&long))],
+            );
+            let mut h = Harness::new(&r, Config::default(), Options::default(), w, ht);
+            h.draw();
+            h.key(KeyCode::Tab);
+            h.chars("e");
+            h.key_mod(KeyCode::End, KeyModifiers::CONTROL);
+            assert_eq!(
+                h.app.edit_position().unwrap().0,
+                80,
+                "clamped to the last real line"
+            );
+            h.chars(" x.");
+            h.app
+                .open_completion("long.go".into(), items(), false, false);
+            let s = h.draw();
+            let cur = s.lines().position(|l| l.contains("= 80 x.")).unwrap();
+            let first = s.lines().position(|l| l.contains("ƒ  Println")).unwrap();
+            assert!(first < cur, "flipped above the cursor line\n{s}");
+            insta::assert_snapshot!(format!("completion_flipped_{w}x{ht}"), s);
+        }
+    }
+
+    #[test]
+    fn filtering_navigation_and_snippet_stops() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        typed_fmt(&mut h);
+        h.chars("pr");
+        let c = h.app.completion.as_ref().unwrap();
+        assert_eq!(c.filtered.len(), 2);
+        h.key(KeyCode::Down);
+        h.key(KeyCode::Down); // wraps to Println
+        assert_eq!(h.app.completion.as_ref().unwrap().selected, 0);
+        h.key(KeyCode::Up); // wraps to Printf
+        h.key(KeyCode::Enter);
+        let b = &h.app.buffers["cmd/quickdiff/main.go"];
+        assert!(
+            b.rope
+                .to_string()
+                .contains("import (\nfmt.Printf(format, )\n")
+        );
+        // the placeholder is selected; Tab moves to the next stop, then $0
+        assert_eq!(b.selected_text().as_deref(), Some("format"));
+        h.chars("\"%d\"");
+        h.key(KeyCode::Tab);
+        h.chars("n");
+        h.key(KeyCode::Tab);
+        let b = &h.app.buffers["cmd/quickdiff/main.go"];
+        assert!(b.rope.to_string().contains("fmt.Printf(\"%d\", n)\n"));
+        assert_eq!(b.cursor_line_col(), (3, 19));
+        // a non-identifier character closes the popup
+        h.app
+            .open_completion("cmd/quickdiff/main.go".into(), items(), false, false);
+        h.chars(" ");
+        assert!(h.app.completion.is_none());
+    }
+
+    #[test]
+    fn additional_edits_and_single_undo() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        typed_fmt(&mut h);
+        let item = Item::from_json(&json!({
+            "label": "Sprint",
+            "kind": 3,
+            "textEdit": {"range": {"start": {"line": 3, "character": 4}, "end": {"line": 3, "character": 4}}, "newText": "Sprint"},
+            "additionalTextEdits": [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}, "newText": "// auto-import\n"}],
+        }))
+        .unwrap();
+        h.app
+            .open_completion("cmd/quickdiff/main.go".into(), vec![item], false, true);
+        h.key(KeyCode::Tab);
+        let t = h.app.buffers["cmd/quickdiff/main.go"].rope.to_string();
+        assert!(t.starts_with("// auto-import\npackage main"));
+        assert!(t.contains("import (\nfmt.Sprint\n"));
+        h.key_mod(KeyCode::Char('z'), KeyModifiers::CONTROL);
+        let t = h.app.buffers["cmd/quickdiff/main.go"].rope.to_string();
+        assert!(t.starts_with("package main"));
+        assert!(t.contains("import (\nfmt.\n"));
+    }
+
+    #[test]
+    fn click_accepts_and_icons_render() {
+        let (_r, mut h) = Harness::fixture(120, 40);
+        typed_fmt(&mut h);
+        let s = h.draw();
+        assert!(s.contains("◈  Stringer") && s.contains("π  Version"), "{s}");
+        let y = s.lines().position(|l| l.contains("Version")).unwrap() as u16;
+        let x = s
+            .lines()
+            .nth(y as usize)
+            .unwrap()
+            .chars()
+            .position(|c| c == 'V')
+            .unwrap() as u16;
+        h.app.update(Msg::Mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert!(
+            h.app.buffers["cmd/quickdiff/main.go"]
+                .rope
+                .to_string()
+                .contains("fmt.Version\n")
+        );
+        assert!(h.app.completion.is_none());
+    }
+}
