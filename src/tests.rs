@@ -1620,3 +1620,155 @@ mod m7 {
         assert!(h.app.editing);
     }
 }
+
+mod m8 {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn theme_falls_back_to_256_colors() {
+        let t = crate::theme::Theme::new(&Default::default(), false);
+        for c in [t.bg, t.text, t.accent, t.add, t.del, t.add_bg, t.sel_on_bg] {
+            assert!(matches!(c, ratatui::style::Color::Indexed(_)), "{c:?}");
+        }
+        let r = TestRepo::fixture();
+        let cfg = Config {
+            truecolor: "never".into(),
+            ..Config::default()
+        };
+        let mut h = Harness::new(&r, cfg, Options::default(), 120, 40);
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = term.backend().buffer();
+        assert!(matches!(b[(0, 0)].bg, ratatui::style::Color::Indexed(_)));
+    }
+
+    #[test]
+    fn config_overrides_apply() {
+        let r = TestRepo::fixture();
+        let cfg = Config::parse(
+            r##"
+default_view = "split"
+diff_context = "hunks"
+default_filter = "changed"
+line_numbers = false
+tree_guides = false
+tree_width = 40
+truecolor = "always"
+[theme]
+accent = "#ff0000"
+"##,
+        )
+        .unwrap();
+        let mut h = Harness::new(&r, cfg, Options::default(), 120, 40);
+        let s = h.draw();
+        assert!(s.lines().next().unwrap().contains("split [s]"));
+        assert!(s.contains("changed only [f]"));
+        assert!(s.contains("@@ -"));
+        assert!(!s.contains("│ ▾ quickdiff/"), "no guides");
+        assert!(s.contains("  ▾ quickdiff/"));
+        assert_eq!(s.lines().nth(1).unwrap().chars().nth(40), Some('│'));
+        assert_eq!(h.app.theme.accent, ratatui::style::Color::Rgb(255, 0, 0));
+        // without line numbers the code starts after the sign column
+        let row = s.lines().find(|l| l.contains("args := os.Args")).unwrap();
+        assert!(!row.contains(" 11 "), "{row}");
+    }
+
+    #[test]
+    fn cli_options_override_config_and_state() {
+        let r = TestRepo::fixture();
+        let cfg = Config {
+            default_view: crate::config::ViewMode::Split,
+            ..Config::default()
+        };
+        let opts = Options {
+            view: Some(crate::config::ViewMode::Unified),
+            preselect: Some("internal/ui/model.go".into()),
+            ..Options::default()
+        };
+        let mut h = Harness::new(&r, cfg, opts, 120, 40);
+        let s = h.draw();
+        assert!(s.contains("internal/ui/model.go  modified"));
+        assert!(s.lines().next().unwrap().contains("unified [s]"));
+    }
+
+    #[test]
+    #[ignore = "performance check: run with `cargo test --release -- --ignored perf`"]
+    fn perf_first_frame_10k_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut opts = RepositoryInitOptions::new();
+        opts.initial_head("main");
+        let repo = Repository::init_opts(dir.path(), &opts).unwrap();
+        for i in 0..10_000 {
+            let p = dir
+                .path()
+                .join(format!("pkg{}/sub{}/file{i}.go", i % 50, i % 7));
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, format!("package p\n\nvar X{i} = {i}\n")).unwrap();
+        }
+        commit_all(&repo, "many files");
+        for i in 0..20 {
+            let p = dir
+                .path()
+                .join(format!("pkg{}/sub{}/file{i}.go", i % 50, i % 7));
+            std::fs::write(&p, "package p\n\nvar changed = true\n").unwrap();
+        }
+        let t0 = Instant::now();
+        let (git, _) = GitRepo::discover(dir.path()).unwrap();
+        let (tx, _rx) = unbounded_channel();
+        let o = Options {
+            no_watch: true,
+            no_lsp: true,
+            ..Options::default()
+        };
+        let mut app = App::new(Config::default(), State::default(), o, git, tx, (120, 40));
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| crate::ui::render(&mut app, f)).unwrap();
+        let first = t0.elapsed();
+        // the full scan (in the background in the app) for reference
+        let t1 = Instant::now();
+        let scan = crate::git::status::scan(dir.path()).unwrap();
+        let scan_t = t1.elapsed();
+        println!(
+            "first frame: {first:?}; full scan: {scan_t:?} ({} changed)",
+            scan.infos.len()
+        );
+        assert!(
+            first < Duration::from_millis(150),
+            "first frame took {first:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "performance check: run with `cargo test --release -- --ignored perf`"]
+    fn perf_keystroke_5000_lines() {
+        let head: String = (0..5000)
+            .map(|i| format!("    let value_{i} = compute({i}, \"text\"); // note\n"))
+            .collect();
+        let mut work = head.clone();
+        work = work.replacen("value_100 ", "value_100b ", 1);
+        let r = TestRepo::new(&[("big.rs", &head)], &[("big.rs", Some(&work))]);
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        let mut term = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        term.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        for _ in 0..2500 {
+            h.key(KeyCode::Down);
+        }
+        term.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        // Warm up: the first edit here makes a − row appear, and highlighting
+        // the HEAD side that deep is a one-time cost (see REPORT.md).
+        h.chars("w");
+        term.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let n = 50;
+        let t0 = Instant::now();
+        for i in 0..n {
+            h.chars(if i % 2 == 0 { "x" } else { "y" });
+            term.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        }
+        let per = t0.elapsed() / n;
+        println!("diff + render per keystroke on 5000 lines: {per:?}");
+        assert!(per < Duration::from_millis(8), "{per:?} per keystroke");
+    }
+}
