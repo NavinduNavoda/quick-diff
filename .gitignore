@@ -2,3 +2,4 @@
 e2e/node_modules
 *.snap.new
 *.pending-snap
+dist/
