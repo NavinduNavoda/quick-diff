@@ -267,6 +267,14 @@ pub struct App {
     pub picker: Option<crate::hover::Picker>,
     pub jumps: Vec<crate::hover::Jump>,
     pub mouse_pos: Option<(u16, u16, Instant)>,
+    /// The last hover request came from the mouse.
+    pub hover_mouse: bool,
+    pub def_gen: u64,
+    /// Files opened from outside the repo: tree key → absolute path.
+    pub external: HashMap<String, PathBuf>,
+    /// A file shown in the tree even if the filter would hide it (after go
+    /// to definition).
+    pub pinned: Option<String>,
 }
 
 pub const FLASH: Duration = Duration::from_millis(1600);
@@ -383,6 +391,10 @@ impl App {
             picker: None,
             jumps: Vec::new(),
             mouse_pos: None,
+            hover_mouse: false,
+            def_gen: 0,
+            external: HashMap::new(),
+            pinned: None,
         };
         app.init_lsp();
         tracing::debug!("startup size {:?}", app.size);
@@ -550,6 +562,10 @@ impl App {
 
     /// HEAD content of a path as text (None when not in HEAD or binary).
     pub fn head_text(&self, rel: &str) -> Option<String> {
+        if let Some(abs) = self.external.get(rel) {
+            // Outside the repo there's no HEAD: show the file unchanged.
+            return std::fs::read_to_string(abs).ok();
+        }
         match self.repo.head_entry(self.head_tree, rel) {
             HeadEntry::Blob(oid) => self
                 .repo
@@ -612,7 +628,12 @@ impl App {
     // ------------------------------------------------------------------
 
     pub fn refresh_visible(&mut self) {
-        self.visible = self.tree.visible(self.filter);
+        let keep = self
+            .pinned
+            .as_deref()
+            .and_then(|p| self.tree.get(p))
+            .filter(|id| self.selected == Some(*id));
+        self.visible = self.tree.visible_keep(self.filter, keep);
     }
 
     pub fn ensure_selection_visible(&mut self) {
@@ -750,7 +771,11 @@ impl App {
         if self.buffers.contains_key(rel) {
             return true;
         }
-        let Some(bytes) = status::read_work(&self.root, rel) else {
+        let bytes = match self.external.get(rel) {
+            Some(abs) => std::fs::read(abs).ok(),
+            None => status::read_work(&self.root, rel),
+        };
+        let Some(bytes) = bytes else {
             return false;
         };
         if status::is_binary(&bytes) {

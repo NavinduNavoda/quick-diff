@@ -155,20 +155,33 @@ impl FileTree {
 
     /// Rows to show, in display order.
     pub fn visible(&self, filter: Filter) -> Vec<NodeId> {
+        self.visible_keep(filter, None)
+    }
+
+    /// Like `visible`, but `keep` (and its ancestors) stay visible even when
+    /// the filter would hide them.
+    pub fn visible_keep(&self, filter: Filter, keep: Option<NodeId>) -> Vec<NodeId> {
         let mut out = Vec::new();
-        self.walk_visible(ROOT, filter, &mut out);
+        self.walk_visible(ROOT, filter, keep, &mut out);
         out
     }
 
-    fn walk_visible(&self, id: NodeId, filter: Filter, out: &mut Vec<NodeId>) {
+    fn walk_visible(
+        &self,
+        id: NodeId,
+        filter: Filter,
+        keep: Option<NodeId>,
+        out: &mut Vec<NodeId>,
+    ) {
         for &c in &self.nodes[id].children {
             let n = &self.nodes[c];
-            if filter == Filter::Changed && n.changes == 0 {
+            let kept = keep.is_some_and(|k| k == c || self.is_ancestor(c, k));
+            if filter == Filter::Changed && n.changes == 0 && !kept {
                 continue;
             }
             out.push(c);
             if n.is_dir && n.expanded {
-                self.walk_visible(c, filter, out);
+                self.walk_visible(c, filter, keep, out);
             }
         }
     }

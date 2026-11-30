@@ -189,7 +189,7 @@ impl App {
             if !s.initialized {
                 continue;
             }
-            let uri = path_to_uri(&self.root.join(&p));
+            let uri = path_to_uri(&self.abs_path(&p));
             let b = self.buffers.get_mut(&p).expect("buffer");
             if !b.lsp_open {
                 s.notify(
@@ -244,7 +244,7 @@ impl App {
         if let Some(&i) = self.lsp.docs.get(path) {
             let s = &self.lsp.reg.servers[i];
             if s.initialized {
-                let uri = path_to_uri(&self.root.join(path));
+                let uri = path_to_uri(&self.abs_path(path));
                 s.notify(
                     "textDocument/didSave",
                     json!({"textDocument": {"uri": uri}}),
@@ -262,7 +262,7 @@ impl App {
         for (p, i) in docs {
             let s = &self.lsp.reg.servers[i];
             if s.initialized && self.buffers.get(&p).is_some_and(|b| b.lsp_open) {
-                let uri = path_to_uri(&self.root.join(&p));
+                let uri = path_to_uri(&self.abs_path(&p));
                 s.notify(
                     "textDocument/didClose",
                     json!({"textDocument": {"uri": uri}}),

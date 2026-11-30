@@ -431,6 +431,7 @@ impl App {
             return;
         };
         self.lsp_sync();
+        let uri = path_to_uri(&self.abs_path(&path));
         let Some((line, col, _)) = self.cursor_lsp_pos(&path) else {
             return;
         };
@@ -455,7 +456,6 @@ impl App {
         } else {
             json!({"triggerKind": 1})
         };
-        let uri = path_to_uri(&self.root.join(&path));
         let id = s.request(
             "textDocument/completion",
             json!({"textDocument": {"uri": uri}, "position": {"line": line, "character": col}, "context": context}),
@@ -1014,6 +1014,9 @@ impl App {
 
     /// A click inside the popup accepts the clicked item.
     pub fn mouse_down_popup(&mut self, x: u16, y: u16, _m: crossterm::event::KeyModifiers) -> bool {
+        if self.picker.is_some() {
+            return self.mouse_down_picker(x, y);
+        }
         let Some(c) = &self.completion else {
             return false;
         };
