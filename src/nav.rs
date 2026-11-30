@@ -13,8 +13,9 @@ impl App {
     /// Select `id`, expand its ancestors and scroll the tree to it.
     pub fn reveal(&mut self, id: NodeId) {
         self.tree.expand_ancestors(id);
-        self.refresh_visible();
         self.select(id);
+        self.refresh_visible();
+        self.ensure_selection_visible();
     }
 
     pub fn toggle_filter(&mut self) {
