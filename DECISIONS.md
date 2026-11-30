@@ -58,3 +58,11 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Clean files with errors** have no status letter, so the tree shows a red `●` instead.
 - **On quit** the app sends didClose, `shutdown` and `exit`, then waits 100 ms for delivery before the runtime stops (any leftover process is killed on drop).
 - **Crash tests** use `FAKE_LSP_CRASH_ON_OPEN=1`, which makes the fake server exit on didOpen.
+
+## Milestone 6
+- **Timers** (completion delay, resolve delay, later hover) are short tokio sleeps that send `Msg::Timer`. Each carries a generation number, so stale timers do nothing.
+- **A completion textEdit's range end** is extended to the current cursor, because the user may have typed more characters after the request went out.
+- **Additional edits that overlap the main edit are dropped.**
+- **Snippet stops** shift by the change in document length when you move to the next one (edits inside the current placeholder). Nested placeholders keep only their text.
+- **Docs panel:** markdown is reduced to plain text (headings, `**`, backticks stripped), fenced code is highlighted with the fence's language, and it shows up to 10 lines.
+- **The pseudo-line after a final newline** is never a cursor position (it has no row in the diff); the cursor clamps to the end of the last line unless something is selected.

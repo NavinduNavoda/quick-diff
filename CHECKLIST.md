@@ -167,3 +167,15 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] Message in a popup under the line while the cursor is on it (edit mode); Ctrl+K shows it in full [m5]
 - [x] Bottom bar `✖ N` / `⚠ N` for the current file [m5]
 - [x] Files with errors show their status letter in del (a `●` for clean files) [m5]
+
+## §11.3 Completion
+- [x] Triggered by identifier characters and server trigger characters (e.g. `.`), 50 ms after typing; in-flight requests cancelled with `$/cancelRequest` [m6]
+- [x] Not triggered inside strings/comments (syntect scope at the cursor) unless opened with Ctrl+Space [m6]
+- [x] Client-side case-insensitive subsequence filter on filterText/label; prefix matches first, then sortText, then label length [m6]
+- [x] Re-filter locally while typing; re-request only when `isIncomplete` [m6]
+- [x] Anchored at the word start, below the cursor; flipped above when there's no room; 34–64 wide, ≤ 8 rows, scrolls [m6]
+- [x] Rows: icon (by kind, with colors) · label with matched chars in bold accent · detail only on the selected row (dim) · selected bg accent_900 [m6]
+- [x] Docs panel after `completionItem/resolve` (100 ms after the selection settles): ≤ 40×12, right of the list or below it, markdown as text, code highlighted [m6]
+- [x] ↑/↓ wrap, Enter/Tab accept, Esc closes, wheel scrolls, click accepts; closes when the cursor leaves the word [m6]
+- [x] Accept: textEdit, else replace the word with insertText/label; additionalTextEdits; one undo step [m6]
+- [x] Snippets: `$1`, `${1:placeholder}`, `${1|a,b|}`, `$0`; cursor at the first stop with the placeholder selected; Tab to the next stop [m6]
