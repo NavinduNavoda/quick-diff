@@ -87,7 +87,8 @@ pub fn draw_code(
             }
             continue;
         }
-        let w = g.width();
+        // control characters show as one-column symbols (see `safe_grapheme`)
+        let w = super::grapheme_cols(g);
         if w == 0 {
             continue;
         }

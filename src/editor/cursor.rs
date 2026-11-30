@@ -6,7 +6,6 @@
 
 use ropey::Rope;
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 /// Cursor position (char offset), optional selection anchor, and the goal
 /// display column kept across vertical moves.
@@ -66,7 +65,11 @@ pub fn line_len(rope: &Rope, l: usize) -> usize {
 
 /// Display width of one grapheme.
 pub fn grapheme_width(g: &str, tab: usize) -> usize {
-    if g == "\t" { tab } else { g.width() }
+    if g == "\t" {
+        tab
+    } else {
+        crate::ui::grapheme_cols(g)
+    }
 }
 
 /// Display column of char offset `col` within `text`.

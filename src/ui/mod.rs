@@ -11,10 +11,37 @@ use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
+use std::borrow::Cow;
+
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, Hit};
+
+/// Make a grapheme safe to send to the terminal: control characters become
+/// visible symbols (`␛` for ESC, `␍` for CR, `␡` for DEL, `�` for C1
+/// controls), so file contents and names can never inject escape sequences.
+pub fn safe_grapheme(g: &str) -> Cow<'_, str> {
+    if !g.chars().any(char::is_control) {
+        return Cow::Borrowed(g);
+    }
+    Cow::Owned(
+        g.chars()
+            .map(|c| match c as u32 {
+                n @ 0..=0x1f => char::from_u32(0x2400 + n).unwrap_or('\u{fffd}'),
+                0x7f => '\u{2421}',
+                _ if c.is_control() => '\u{fffd}',
+                _ => c,
+            })
+            .collect(),
+    )
+}
+
+/// Display width of a grapheme as `put` draws it (control characters show
+/// as one-column symbols).
+pub fn grapheme_cols(g: &str) -> usize {
+    safe_grapheme(g).width()
+}
 
 /// Draw `s` at (x, y), stopping before `max_x`. Returns the next x.
 pub fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, max_x: u16) -> u16 {
@@ -24,6 +51,8 @@ pub fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, max_x: u16) 
         return x;
     }
     for g in s.graphemes(true) {
+        let g = safe_grapheme(g);
+        let g = g.as_ref();
         let w = g.width() as u16;
         if w == 0 {
             continue;
@@ -57,7 +86,7 @@ pub fn put_trunc(buf: &mut Buffer, x: u16, y: u16, s: &str, style: Style, width:
     let mut out = String::new();
     let mut w = 0u16;
     for g in s.graphemes(true) {
-        let gw = g.width() as u16;
+        let gw = grapheme_cols(g) as u16;
         if w + gw + 1 > width {
             break;
         }
