@@ -171,6 +171,8 @@ pub enum Hit {
     TermHeader,
     /// The terminal panel's screen.
     TermArea,
+    /// The diff pane's scrollbar.
+    Scrollbar,
 }
 
 pub struct App {
@@ -286,6 +288,11 @@ pub struct App {
     /// Where focus goes back to when the panel is hidden.
     pub focus_before_term: Focus,
     pub dragging_term: bool,
+    /// The diff pane's scrollbar as last drawn (None when not shown).
+    pub scrollbar: Option<crate::scrollbar::Bar>,
+    pub dragging_scrollbar: bool,
+    /// Where on the thumb the drag started (rows from its top).
+    pub scrollbar_grab: u16,
     /// The name prompt for new file / new folder / rename.
     pub prompt: Option<crate::fileops::Prompt>,
     /// The tree's right-click menu.
@@ -425,6 +432,9 @@ impl App {
             term_shell: None,
             focus_before_term: Focus::Tree,
             dragging_term: false,
+            scrollbar: None,
+            dragging_scrollbar: false,
+            scrollbar_grab: 0,
             prompt: None,
             menu: None,
             extra_dirs: Default::default(),
@@ -1064,7 +1074,7 @@ impl App {
         (!n.is_dir).then(|| n.path.clone())
     }
 
-    fn total_rows(&self) -> usize {
+    pub fn total_rows(&self) -> usize {
         match &self.view.content {
             Content::Dir { entries, .. } => entries.len() + 1,
             _ => self.view.rows.len(),

@@ -204,9 +204,15 @@ pub fn render(app: &mut App, buf: &mut Buffer, r: Rect) {
         );
         top += 1;
     }
-    let body = Rect::new(r.x, top, r.width, r.bottom().saturating_sub(top));
+    let mut body = Rect::new(r.x, top, r.width, r.bottom().saturating_sub(top));
     if body.height == 0 {
         return;
+    }
+    // A scrollbar takes the last column when the content is taller than the
+    // view; the content is drawn one column narrower.
+    if app.scrollbar_needed() && body.width > 8 {
+        body.width -= 1;
+        app.render_scrollbar(buf, body.right(), body.y, body.height);
     }
     match app.view.content.clone() {
         Content::Message(m) => {

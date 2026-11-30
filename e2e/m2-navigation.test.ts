@@ -243,6 +243,26 @@ describe('m2 navigation', () => {
     expect(firstDiffRow(s)).toMatch(/^\s+16\s+16\s+var v14/)
   })
 
+  test('the scrollbar pages on click and scrolls on drag', async () => {
+    repo = longRepo()
+    app = await launch(repo)
+    let s = await app.s.waitForText('a/long.go  modified', { timeout: STARTUP })
+    const bar = (t: string) => t.split('\n').slice(2, 39).map((l) => [...l][119] ?? ' ').join('')
+    expect(bar(s)).toMatch(/^█+│+$/)
+    // click near the bottom of the track: one page down
+    app.s.writeRaw('\x1b[<0;120;38M')
+    app.s.writeRaw('\x1b[<0;120;38m')
+    // 80% of 37 rows = 29; the first change's − row sits above, so line 29
+    s = await waitFor(app.s, (t) => /^\s+29\s+29\s/.test(firstDiffRow(t)))
+    // drag the thumb to the bottom: the end of the file
+    const top = bar(s).indexOf('█') + 2 // 1-based row of the thumb
+    app.s.writeRaw(`\x1b[<0;120;${top + 1}M`)
+    app.s.writeRaw('\x1b[<32;120;38M')
+    app.s.writeRaw('\x1b[<0;120;38m')
+    s = await waitFor(app.s, (t) => t.includes('var v298 = 298'))
+    expect(bar(s)).toMatch(/█$/)
+  })
+
   test('dragging the divider resizes the tree', async () => {
     repo = makeRepo()
     app = await launch(repo)

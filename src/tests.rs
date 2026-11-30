@@ -2374,3 +2374,117 @@ mod control_chars {
         assert_eq!(safe_grapheme("\r\n"), "␍␊");
     }
 }
+
+mod scrollbar {
+    use super::*;
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    fn long_repo() -> TestRepo {
+        let text: String = (1..=300).map(|i| format!("var v{i} = {i}\n")).collect();
+        TestRepo::new(
+            &[("long.go", "package long\n")],
+            &[("long.go", Some(&text))],
+        )
+    }
+
+    fn mouse(h: &mut Harness, kind: MouseEventKind, y: u16) {
+        h.app.update(Msg::Mouse(MouseEvent {
+            kind,
+            column: 119,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+
+    #[test]
+    fn shown_only_when_content_is_taller_than_the_view() {
+        let r = long_repo();
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        let s = h.draw();
+        let col: String = s
+            .lines()
+            .skip(1)
+            .take(37)
+            .map(|l| l.chars().nth(119).unwrap_or(' '))
+            .collect();
+        assert!(col.starts_with('█'), "thumb at the top: {col}");
+        assert!(col.ends_with('│'));
+        // the code is one column narrower: nothing drawn under the bar
+        assert!(h.app.geom.unwrap().code_x + h.app.geom.unwrap().code_w <= 119);
+        // a short file has no scrollbar
+        let (_r2, mut h2) = Harness::fixture(120, 40);
+        assert!(h2.draw().lines().nth(1).unwrap().chars().nth(119) != Some('█'));
+        assert!(h2.app.scrollbar.is_none());
+    }
+
+    #[test]
+    fn clicking_the_track_pages_and_dragging_the_thumb_scrolls() {
+        let r = long_repo();
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.draw();
+        let bar = h.app.scrollbar.unwrap();
+        // below the thumb: page down (80% of 37 rows)
+        mouse(
+            &mut h,
+            MouseEventKind::Down(MouseButton::Left),
+            bar.y + bar.h - 1,
+        );
+        mouse(
+            &mut h,
+            MouseEventKind::Up(MouseButton::Left),
+            bar.y + bar.h - 1,
+        );
+        assert_eq!(h.app.scroll_y, 29);
+        h.draw();
+        // above the thumb: page back up
+        mouse(&mut h, MouseEventKind::Down(MouseButton::Left), bar.y);
+        mouse(&mut h, MouseEventKind::Up(MouseButton::Left), bar.y);
+        assert_eq!(h.app.scroll_y, 0);
+        h.draw();
+        // drag the thumb from the top to the bottom of the track
+        let th = h.app.scrollbar.unwrap().thumb;
+        mouse(
+            &mut h,
+            MouseEventKind::Down(MouseButton::Left),
+            bar.y + th.top,
+        );
+        assert!(h.app.dragging_scrollbar);
+        mouse(
+            &mut h,
+            MouseEventKind::Drag(MouseButton::Left),
+            bar.y + bar.h - 1,
+        );
+        assert_eq!(h.app.scroll_y, h.app.max_scroll());
+        mouse(
+            &mut h,
+            MouseEventKind::Drag(MouseButton::Left),
+            bar.y + bar.h / 2,
+        );
+        let mid = h.app.scroll_y;
+        assert!(mid > 100 && mid < 170, "{mid}");
+        mouse(
+            &mut h,
+            MouseEventKind::Up(MouseButton::Left),
+            bar.y + bar.h / 2,
+        );
+        assert!(!h.app.dragging_scrollbar);
+    }
+
+    #[test]
+    fn scrolling_with_the_bar_keeps_edit_mode() {
+        let r = long_repo();
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.draw();
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        assert!(h.app.editing);
+        let bar = h.app.scrollbar.unwrap();
+        mouse(
+            &mut h,
+            MouseEventKind::Down(MouseButton::Left),
+            bar.y + bar.h - 1,
+        );
+        assert!(h.app.editing);
+        assert!(h.app.scroll_y > 0);
+    }
+}

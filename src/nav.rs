@@ -233,6 +233,10 @@ impl App {
                     return;
                 }
                 match hit {
+                    Some(Hit::Scrollbar) => {
+                        self.focus = Focus::Diff;
+                        self.scrollbar_click(y);
+                    }
                     Some(Hit::TermHeader) => {
                         self.leave_edit_mode();
                         self.dragging_term = true;
@@ -274,7 +278,9 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                if self.dragging_term {
+                if self.dragging_scrollbar {
+                    self.scrollbar_drag(y);
+                } else if self.dragging_term {
                     self.drag_term(y);
                 } else if self.dragging_divider {
                     self.set_tree_width(x);
@@ -283,6 +289,10 @@ impl App {
                 }
             }
             MouseEventKind::Up(MouseButton::Left) => {
+                if self.dragging_scrollbar {
+                    self.dragging_scrollbar = false;
+                    self.needs_render = true;
+                }
                 if self.dragging_term {
                     self.end_term_drag();
                 }

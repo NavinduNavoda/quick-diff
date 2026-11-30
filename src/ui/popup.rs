@@ -50,6 +50,7 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("PgUp PgDn Space", "scroll 80%"),
             ("Home / End", "top / bottom"),
             ("← → / Shift+wheel", "scroll sideways"),
+            ("scrollbar", "click to page, drag to scroll"),
             ("] / [  ▼ / ▲", "next / previous change"),
             ("e, Enter, click", "edit"),
         ],
