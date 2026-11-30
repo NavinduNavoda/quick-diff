@@ -281,6 +281,9 @@ pub struct App {
     /// A file shown in the tree even if the filter would hide it (after go
     /// to definition).
     pub pinned: Option<String>,
+    /// Ctrl+hover: the identifier under the mouse, underlined like a link
+    /// (line, start and end char columns).
+    pub link_hover: Option<(usize, usize, usize)>,
     /// The integrated terminal (kept running while the panel is hidden).
     pub term: Option<crate::terminal::Term>,
     pub term_open: bool,
@@ -438,6 +441,7 @@ impl App {
             def_gen: 0,
             external: HashMap::new(),
             pinned: None,
+            link_hover: None,
             term: None,
             term_open: false,
             term_height: None,
@@ -1125,6 +1129,9 @@ impl App {
     pub fn update(&mut self, msg: Msg) {
         match msg {
             Msg::Key(k) => {
+                if self.link_hover.take().is_some() {
+                    self.needs_render = true;
+                }
                 tracing::trace!("key {:?} {:?} {:?}", k.code, k.modifiers, k.kind);
                 if k.kind != KeyEventKind::Release {
                     self.on_key(k);
@@ -1614,6 +1621,17 @@ impl App {
                     c.set_bg(sel);
                 });
             }
+        }
+        if let Some((l, a, e)) = self.link_hover
+            && l + 1 == line as usize
+        {
+            let d0 = char_to_display(text, a, tab);
+            let d1 = char_to_display(text, e, tab);
+            let link = self.theme.accent_300;
+            paint(buf, d0, d1, &|c| {
+                c.modifier.insert(ratatui::style::Modifier::UNDERLINED);
+                c.set_fg(link);
+            });
         }
         self.draw_diagnostics(buf, x, y, w, line, text);
     }

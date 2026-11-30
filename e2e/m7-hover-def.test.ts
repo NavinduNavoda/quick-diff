@@ -69,6 +69,33 @@ describe('m7 hover and definition', () => {
     expect(back).toMatch(/Ln 10, Col 2/)
   })
 
+  test('holding ctrl over an identifier underlines it; ctrl+click jumps', async () => {
+    const a = await start()
+    // let the server open the file
+    await onMain(a)
+    await a.s.press('esc')
+    const s = await screen(a.s)
+    const lines = s.split('\n')
+    const y = lines.findIndex((l) => l.includes('func main'))
+    const row = lines[y]
+    const x = cells(row.slice(0, row.indexOf('main()'))).length
+    // SGR motion with Ctrl (32 motion + 3 no button + 16 ctrl = 51); 1-based
+    a.s.writeRaw(`\x1b[<51;${x + 2};${y + 1}M`)
+    await waitFor(a.s, () => true)
+    let underlined = await a.s.text({ only: { underline: true }, immediate: true })
+    expect(underlined).toContain('main')
+    expect(underlined).not.toContain('func')
+    // moving without Ctrl removes it
+    a.s.writeRaw(`\x1b[<35;${x + 2};${y + 1}M`)
+    await waitFor(a.s, () => true)
+    underlined = await a.s.text({ only: { underline: true }, immediate: true })
+    expect(underlined).not.toContain('main')
+    // Ctrl+click goes to the definition
+    a.s.writeRaw(`\x1b[<16;${x + 2};${y + 1}M`)
+    a.s.writeRaw(`\x1b[<16;${x + 2};${y + 1}m`)
+    await a.s.waitForText('internal/tree/node.go  unchanged', { timeout: 5000 })
+  })
+
   test('the definition is revealed even with the changed-only filter', async () => {
     const a = await start(['--changed'])
     await onMain(a)

@@ -73,7 +73,10 @@ pub const HELP: &[(&str, &[(&str, &str)])] = &[
             ("Tab / Shift+Tab", "indent / dedent"),
             ("Ctrl+Space", "completion"),
             ("Ctrl+K", "hover"),
-            ("F12, Ctrl+click", "go to definition"),
+            (
+                "F12, Ctrl+click",
+                "go to definition (Ctrl+hover underlines)",
+            ),
             ("Ctrl+O", "jump back"),
         ],
     ),
