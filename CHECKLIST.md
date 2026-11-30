@@ -220,3 +220,7 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] Right-click folders: New file, New folder, Rename, Delete; files: Rename, Delete; empty area: New file/folder at the root
 - [x] `F2` rename, `Ctrl+N` new file, `Ctrl+Shift+N` new folder
 - [x] Name prompt with validation; delete confirmation; buffers follow renames; empty folders shown
+
+## Color themes (added after v0.1.0)
+- [x] One Dark, Night Owl and GitHub Dark alongside the default
+- [x] Ctrl+T picker with live preview, Enter keeps / Esc reverts, remembered across runs, `color_theme` config key

@@ -20,6 +20,7 @@ mod term;
 mod term_app;
 mod terminal;
 mod theme;
+mod theme_picker;
 mod ui;
 mod watch;
 
