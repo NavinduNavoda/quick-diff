@@ -182,11 +182,23 @@ impl App {
         self.reveal_cursor = true;
         self.buffer_edited = true;
         self.needs_render = true;
+        self.close_hover();
+        self.completion_after_change();
     }
 
     fn moved(&mut self) {
         if let Some(b) = self.current_buffer_mut() {
             b.undo.break_group();
+            // Never rest on the pseudo-line after a final newline: it has no
+            // row in the diff.
+            let n = b.line_count();
+            if n > 0
+                && b.cursor.anchor.is_none()
+                && b.rope.len_lines() > n
+                && b.rope.char_to_line(b.cursor.pos) >= n
+            {
+                b.cursor.pos = b.rope.line_to_char(n - 1) + b.line_len_chars(n - 1);
+            }
         }
         self.reveal_cursor = true;
         self.needs_render = true;
