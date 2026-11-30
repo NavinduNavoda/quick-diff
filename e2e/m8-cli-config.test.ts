@@ -2,6 +2,8 @@
 import { describe, test, expect, afterEach } from 'bun:test'
 import { launchTerminal } from 'tuistory'
 import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { makeRepo, launch, screen, waitFor, makeXdg, treeRow, expectStays, BIN, STARTUP, STEP, type App, type Repo, type Xdg } from './helpers'
 
 let app: App | null = null
@@ -135,7 +137,9 @@ describe('m8 cli and config', () => {
 
   test('--version, --help and usage errors', async () => {
     const v = await run(['--version'])
-    expect(v.out).toContain('qd 0.1.0')
+    // the version tracks Cargo.toml (release-please bumps it)
+    const version = /^version = "([^"]+)"/m.exec(readFileSync(resolve(import.meta.dir, '../Cargo.toml'), 'utf8'))![1]
+    expect(v.out).toContain(`qd ${version}`)
     expect(v.code).toBe(0)
     const h = await run(['--help'])
     expect(h.out).toContain('--no-lsp')
