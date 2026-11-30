@@ -20,12 +20,18 @@ pub const NUM_W: u16 = 5;
 pub const SIGN_W: u16 = 3;
 
 /// Gutter widths for the current layout: (old no, new no) columns.
+/// Gutter widths: (old no, new no) columns. The old column is hidden in
+/// tiny layouts, and for unchanged files (both numbers would be equal).
 pub fn gutter(app: &App) -> (u16, u16) {
     if !app.cfg.line_numbers {
         return (0, 0);
     }
-    let l = app.layout();
-    (if l.tiny { 0 } else { NUM_W }, NUM_W)
+    let unchanged = app
+        .current_path()
+        .and_then(|p| app.info(&p))
+        .is_some_and(|i| i.status == Status::Clean);
+    let hide_old = app.layout().tiny || unchanged;
+    (if hide_old { 0 } else { NUM_W }, NUM_W)
 }
 
 pub fn tok_color(t: &Theme, tok: Tok) -> Color {

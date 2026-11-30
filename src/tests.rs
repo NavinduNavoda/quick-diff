@@ -437,10 +437,12 @@ mod m1 {
         h.select("go.mod");
         let s = h.draw();
         assert!(s.contains("go.mod  unchanged"));
-        assert!(
-            s.contains("    1    1    module example.com/quickdiff"),
-            "{s}"
-        );
+        // only the new line-number column for unchanged files
+        assert!(s.contains("│    1    module example.com/quickdiff"), "{s}");
+        assert!(!s.contains("    1    1    module"), "{s}");
+        // a changed file still shows both columns
+        h.select("cmd/quickdiff/main.go");
+        assert!(h.draw().contains("    1    1    package main"));
         assert!(!s.lines().next().unwrap().contains("unified [s]"));
     }
 
