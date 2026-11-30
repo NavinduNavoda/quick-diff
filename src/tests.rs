@@ -2285,3 +2285,92 @@ mod themes {
         assert_eq!(h.app.state.theme.as_deref(), Some("night-owl"));
     }
 }
+
+mod control_chars {
+    use super::*;
+
+    fn cells_with_controls(b: &ratatui::buffer::Buffer) -> Vec<(u16, u16, String)> {
+        let mut bad = Vec::new();
+        for y in 0..b.area.height {
+            for x in 0..b.area.width {
+                let s = b[(x, y)].symbol();
+                if s.chars().any(char::is_control) {
+                    bad.push((x, y, format!("{s:?}")));
+                }
+            }
+        }
+        bad
+    }
+
+    #[test]
+    fn file_contents_never_reach_the_terminal_as_control_characters() {
+        // OSC 52 (set clipboard), clear screen, CR, BS, DEL and an 8-bit CSI
+        let evil = "hi\x1b]52;c;aGk=\x07there\x1b[2Jend\rcr\x08bs\x7f\u{9b}31m\x0cff\n";
+        let r = TestRepo::new(&[("a.txt", "x\n")], &[("a.txt", Some(evil))]);
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.select("a.txt");
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = t.backend().buffer();
+        assert_eq!(cells_with_controls(b), Vec::new());
+        let line = buffer_text(b)
+            .lines()
+            .find(|l| l.contains("hi"))
+            .unwrap()
+            .to_string();
+        assert!(
+            line.contains("hi␛]52;c;aGk=␇there␛[2Jend␍cr␈bs␡�31m␌ff"),
+            "{line}"
+        );
+        // editing over them keeps the cursor columns consistent
+        h.key(KeyCode::Tab);
+        h.chars("e");
+        h.key(KeyCode::End);
+        assert_eq!(
+            h.app.edit_position(),
+            Some((1, 41)),
+            "40 chars, each one column"
+        );
+    }
+
+    #[test]
+    fn only_newlines_break_lines() {
+        // a lone CR, form feed and vertical tab stay inside their line, so the
+        // buffer's lines match the diff's
+        let text = "a\rb\n\x0cc\n\x0bd\n";
+        let b = crate::editor::buffer::Buffer::new("x.c", text, Some(text));
+        assert_eq!(b.line_count(), 3);
+        assert_eq!(b.rope.len_lines(), 4);
+        let r = TestRepo::new(&[("x.c", text)], &[("x.c", Some("a\rb\n\x0cc\nz\n"))]);
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.select("x.c");
+        let s = h.draw();
+        assert!(s.contains("    1    1    a␍b"), "{s}");
+        assert!(s.contains("    2    2    ␌c"), "{s}");
+        assert!(s.contains("    3       − ␋d"), "{s}");
+        assert!(s.contains("         3  + z"), "{s}");
+    }
+
+    #[test]
+    fn file_names_with_control_characters_are_shown_safely() {
+        let r = TestRepo::new(&[("a.txt", "x\n")], &[("bad\x1b[2Jname.txt", Some("y\n"))]);
+        let mut h = Harness::new(&r, Config::default(), Options::default(), 120, 40);
+        h.select("bad\x1b[2Jname.txt");
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        t.draw(|f| crate::ui::render(&mut h.app, f)).unwrap();
+        let b = t.backend().buffer();
+        assert_eq!(cells_with_controls(b), Vec::new());
+        assert!(buffer_text(b).contains("bad␛[2Jname.txt"));
+    }
+
+    #[test]
+    fn safe_grapheme_maps() {
+        use crate::ui::safe_grapheme;
+        assert_eq!(safe_grapheme("a"), "a");
+        assert_eq!(safe_grapheme("\x1b"), "␛");
+        assert_eq!(safe_grapheme("\x00"), "␀");
+        assert_eq!(safe_grapheme("\x7f"), "␡");
+        assert_eq!(safe_grapheme("\u{9b}"), "\u{fffd}");
+        assert_eq!(safe_grapheme("\r\n"), "␍␊");
+    }
+}
