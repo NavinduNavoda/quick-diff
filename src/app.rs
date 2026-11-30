@@ -39,6 +39,8 @@ pub enum Msg {
     WatchReady,
     /// Language server traffic.
     Lsp(crate::lsp::client::Event),
+    /// A timer fired (completion, resolve, hover delays).
+    Timer(crate::completion::Timer),
     ScanDone(Box<Result<ScanResult, String>>),
     Tick,
     DebouncedDiff(String),
@@ -251,6 +253,20 @@ pub struct App {
     /// Whether the bar cursor shape/color is currently applied.
     cursor_shape_on: bool,
     pub lsp: crate::lsp_app::LspState,
+    pub completion: Option<crate::completion::Completion>,
+    pub comp_gen: u64,
+    /// A completion request is due (manual?) when its timer fires.
+    pub comp_due: Option<bool>,
+    pub comp_inflight: Option<(usize, i64)>,
+    pub comp_manual: bool,
+    /// Docs for the selected item: (item index, markdown).
+    pub comp_docs: Option<(usize, String)>,
+    pub snippet: Option<crate::completion::SnippetSession>,
+    pub hover: Option<crate::hover::Hover>,
+    pub hover_gen: u64,
+    pub picker: Option<crate::hover::Picker>,
+    pub jumps: Vec<crate::hover::Jump>,
+    pub mouse_pos: Option<(u16, u16, Instant)>,
 }
 
 pub const FLASH: Duration = Duration::from_millis(1600);
@@ -355,6 +371,18 @@ impl App {
             readonly_paths: HashMap::new(),
             cursor_shape_on: false,
             lsp: Default::default(),
+            completion: None,
+            comp_gen: 0,
+            comp_due: None,
+            comp_inflight: None,
+            comp_manual: false,
+            comp_docs: None,
+            snippet: None,
+            hover: None,
+            hover_gen: 0,
+            picker: None,
+            jumps: Vec::new(),
+            mouse_pos: None,
         };
         app.init_lsp();
         tracing::debug!("startup size {:?}", app.size);
@@ -992,6 +1020,10 @@ impl App {
             Msg::FsChanged(paths) => self.on_fs_changed(paths),
             Msg::HeadChanged => self.on_head_changed(),
             Msg::Lsp(ev) => self.on_lsp(ev),
+            Msg::Timer(t) => {
+                self.on_timer(t);
+                self.needs_render = true;
+            }
             Msg::WatchReady => {
                 self.watch_ready = true;
                 self.flash_on_scan = true;
@@ -1252,45 +1284,57 @@ impl App {
         self.lsp_shutdown();
     }
 
-    // Hooks filled in by later milestones.
-    pub fn mouse_down_popup(&mut self, _x: u16, _y: u16, _m: KeyModifiers) -> bool {
-        false
-    }
-    pub fn scroll_popup(&mut self, _up: bool) -> bool {
-        false
-    }
     pub fn close_editor_popups(&mut self) {
         self.lsp.diag_full = false;
+        self.close_completion();
+        self.snippet = None;
+        self.close_hover();
     }
-    pub fn on_popup_key(&mut self, _k: KeyEvent) -> bool {
-        false
-    }
-    pub fn snippet_next(&mut self) -> bool {
-        false
-    }
-    pub fn typed(&mut self, _c: char) {}
-    /// LSP keys in edit mode: Ctrl+K (hover / full diagnostic).
+    /// LSP keys in edit mode: Ctrl+Space (completion), Ctrl+K (hover).
     pub fn on_edit_key_lsp(&mut self, k: KeyEvent) -> bool {
-        if k.code == KeyCode::Char('k') && k.modifiers.contains(KeyModifiers::CONTROL) {
-            self.lsp.diag_full = true;
-            return true;
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        match k.code {
+            KeyCode::Char(' ') | KeyCode::Char('@') if ctrl => {
+                self.schedule_completion(true);
+                true
+            }
+            KeyCode::Char('k') if ctrl => {
+                self.lsp.diag_full = true;
+                self.request_hover(false);
+                true
+            }
+            _ => self.on_edit_key_nav(k),
         }
-        false
     }
     pub fn cursor_moved(&mut self) {
         self.lsp.diag_full = false;
+        self.close_hover();
+        self.completion_after_change();
     }
     pub fn on_lsp_response(
         &mut self,
         _i: usize,
-        _p: crate::lsp::registry::Pending,
-        _r: serde_json::Value,
+        p: crate::lsp::registry::Pending,
+        r: serde_json::Value,
     ) {
+        use crate::lsp::registry::Pending;
+        match p {
+            Pending::Completion(path, g) => self.on_completion_response(path, g, r),
+            Pending::Resolve(_, g) => self.on_resolve_response(g, r),
+            Pending::Hover(path, g) => self.on_hover_response(path, g, r),
+            Pending::Definition(path, g) => self.on_definition_response(path, g, r),
+            _ => {}
+        }
     }
-    pub fn goto_definition(&mut self) {}
-    pub fn mouse_moved(&mut self, _x: u16, _y: u16) {}
     pub fn render_popups(&mut self, buf: &mut ratatui::buffer::Buffer, area: Rect) {
-        self.render_diag_popup(buf, area);
+        if self.completion.is_some() {
+            self.render_completion(buf, area);
+        } else if self.hover.is_some() {
+            self.render_hover(buf, area);
+        } else {
+            self.render_diag_popup(buf, area);
+        }
+        self.render_picker(buf, area);
     }
 
     /// Called after each batch of messages, before rendering.

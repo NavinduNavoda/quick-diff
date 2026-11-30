@@ -3,12 +3,14 @@
 
 mod app;
 mod backend;
+mod completion;
 mod config;
 mod diff;
 mod edit;
 mod editor;
 mod filetree;
 mod git;
+mod hover;
 mod live;
 mod lsp;
 mod lsp_app;
