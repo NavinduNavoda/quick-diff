@@ -1,0 +1,116 @@
+# Quick Diff
+
+`quickdiff` is a small terminal tool for checking a git repo's diff and fixing it in place. It shows a live file tree with the changed files highlighted, and a diff of the selected file (working tree vs `HEAD`) that you can edit directly, with syntax highlighting and language-server support (completion, diagnostics, hover, go to definition). Files are watched, so changes from your editor, an AI agent or `git checkout` show up immediately.
+
+![quickdiff showing a modified Go file](docs/screenshot.png)
+
+Linux only (x86_64 and aarch64).
+
+## Install
+
+```sh
+cargo install --path .
+```
+
+Optionally add a short alias to your shell profile:
+
+```sh
+alias qd=quickdiff
+```
+
+Static binaries for `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` are built by `scripts/build-release.sh` (needs `cargo-zigbuild` and zig) and attached to tagged GitHub releases.
+
+## Usage
+
+```
+quickdiff [PATH]            # repo dir, or a file inside a repo (opens with that file selected)
+  --split | --unified
+  --hunks | --full
+  --changed                 # start with the "changed only" filter
+  --no-watch
+  --no-lsp
+  --log-level <level>       # default: info
+  -V, --version / -h, --help
+```
+
+Exit codes: 0 for success, 1 for a usage error or not being in a repo, 2 for an internal error. Logs go to `$XDG_STATE_HOME/quickdiff/quickdiff.log`.
+
+## Key bindings
+
+Press `?` inside quickdiff for the full list.
+
+| Keys | Action |
+|---|---|
+| `Tab` | Toggle focus between Files and the diff |
+| `Alt+←` / `Alt+→` | Focus Files / diff |
+| `t` | Show or hide Files |
+| `f` | Filter: all ↔ changed only |
+| `s` | Unified ↔ split |
+| `w` | Pause or resume file watching |
+| `n` / `N` | Next / previous changed file |
+| `]` / `[` (or `▼` / `▲`) | Next / previous change |
+| `?` | Help |
+| `q`, `Ctrl+C` | Quit (asks first if there are unsaved changes) |
+
+**Files pane:** `↑`/`↓` or `k`/`j` move, `Home`/`End` jump, `→`/`Enter`/`Space` open, `←` collapses or goes to the parent.
+
+**Diff pane (read mode):** `↑`/`↓`/`k`/`j` scroll, `PgUp`/`PgDn`/`Space` scroll 80%, `Home`/`End`, `←`/`→` scroll sideways, `e` or `Enter` (or a click) edits.
+
+**Edit mode (VS Code-style):**
+
+| Keys | Action |
+|---|---|
+| Arrows, `Home`/`End`, `PgUp`/`PgDn`, `Ctrl+Home`/`Ctrl+End` | Move (`Shift` extends the selection) |
+| `Ctrl+←` / `Ctrl+→` | Word left / right |
+| Drag, double-click, triple-click | Select (word, line) |
+| `Ctrl+A` | Select all |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste |
+| `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` | Undo / redo |
+| `Tab` / `Shift+Tab` | Indent / dedent |
+| `Ctrl+Backspace` | Delete a word |
+| `Ctrl+S` | Save |
+| `Ctrl+Space` | Completion |
+| `Ctrl+K` | Hover (and the full diagnostic message) |
+| `F12`, `Ctrl+click` | Go to definition |
+| `Ctrl+O` | Jump back |
+| `Esc` | Close the popup, or leave edit mode |
+
+## Configuration
+
+`$XDG_CONFIG_HOME/quickdiff/config.toml`. Every key is optional; these are the defaults:
+
+```toml
+diff_context   = "full"      # "full" | "hunks"
+default_view   = "unified"   # "unified" | "split"
+default_filter = "all"       # "all" | "changed"
+line_numbers   = true
+tree_guides    = true
+tree_width     = 34
+truecolor      = "auto"      # "auto" | "always" | "never"
+tab_width      = 4
+indent         = { default = "4 spaces", go = "tab", makefile = "tab" }
+
+[theme]                      # override any color token, e.g.
+# accent = "#9184d9"
+
+[lsp.go]                     # set enabled = false to turn one off
+command = "gopls"
+```
+
+Built-in language servers (each skipped if its binary isn't on `PATH`): gopls, rust-analyzer, typescript-language-server, pyright-langserver and clangd. Add others with `[lsp.<name>] command = "…"  args = […]  filetypes = ["ext", …]`.
+
+The tree width and the last filter and view are remembered in `$XDG_STATE_HOME/quickdiff/state.toml`.
+
+## Development
+
+```sh
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cargo build && (cd e2e && bun install && bun test)        # end-to-end tests (tuistory)
+cargo test --release -- --ignored perf --nocapture        # performance checks
+```
+
+`DECISIONS.md` records the choices made where the spec was silent, `CHECKLIST.md` tracks each requirement, and `REPORT.md` summarizes the v0.1.0 build.
+
+## License
+
+MIT
