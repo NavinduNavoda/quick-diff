@@ -124,6 +124,10 @@ cargo test --release -- --ignored perf --nocapture        # performance checks
 
 `DECISIONS.md` records the choices made where the spec was silent, `CHECKLIST.md` tracks each requirement, and `REPORT.md` summarizes the v0.1.0 build.
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](./CONTRIBUTING.md). Report security problems privately, as [SECURITY.md](./SECURITY.md) describes.
+
 ## License
 
-MIT
+[MIT](./LICENSE)
