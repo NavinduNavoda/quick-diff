@@ -193,3 +193,22 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] Several results: picker popup (`path:line`) with the completion keys [m7]
 - [x] Results outside the repo open read-only [m7]
 - [x] Jump stack: each jump pushes a position; Ctrl+O goes back [m7]
+
+## §12 Config and CLI (milestone 8)
+- [x] Every config key: diff_context, default_view, default_filter, line_numbers, tree_guides, tree_width, truecolor, indent, `[theme]` token overrides, `[lsp.*]` (with `enabled = false`) [m8]
+- [x] A broken config falls back to defaults with a `config error` toast [m8]
+- [x] Every CLI flag verified end to end, including `[PATH]` as a directory from elsewhere or a file to preselect [m8]
+- [x] `--version`, `--help` exit 0; usage errors exit 1 [m8]
+- [x] State (tree width, last filter and view) persists across restarts [m8]
+
+## §6.1 / §13 Polish
+- [x] 256-color fallback: nearest xterm-256 color for every token when truecolor is off [m8]
+- [x] First frame < 150 ms on a 10k-file repo (measured 36 ms, release) [m8]
+- [x] Diff recompute + re-render < 8 ms per keystroke on a 5,000-line file (measured ≈2.4 ms, release); `similar` runs with a deadline [m8]
+- [x] Memory proportional to opened files (buffers and highlight caches only for files you open) [m8]
+- [x] `cargo clippy -- -D warnings` and `cargo fmt --check` pass; CI on ubuntu-latest with Bun via `oven-sh/setup-bun` [m8]
+
+## §16.8 Release
+- [x] README: `cargo install --path .`, the `qd` alias, a screenshot, key bindings [m8]
+- [x] Release profile with `lto = true` [m8]
+- [x] Static `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` binaries (`scripts/build-release.sh`, release workflow) [m8]

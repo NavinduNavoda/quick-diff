@@ -73,3 +73,10 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Ctrl+K on a diagnostic** shows the full diagnostic at once, then merges it with the LSP hover text when the response arrives.
 - **Mouse hover** closes as soon as the mouse moves to another cell; a keyboard hover closes on cursor moves and edits.
 - **Read-only definition targets** are scrolled into place (a third down) without entering edit mode.
+
+## Milestone 8
+- **Static musl builds use `cargo-zigbuild`** (zig as the cross C compiler for the vendored libgit2), from `scripts/build-release.sh` and the tag-triggered release workflow. Both binaries were built here; the aarch64 one wasn't run (no emulator available).
+- **Release profile:** `lto = true`, `codegen-units = 1`, `strip = true`.
+- **Performance checks are `#[ignore]`d tests** (`cargo test --release -- --ignored perf`), because debug-build timings say nothing about the budgets.
+- **License:** MIT, the default from §17 (still to be confirmed).
+- **The screenshot** (`docs/screenshot.png`) was captured with `tuistory screenshot` on the e2e fixture repo.
