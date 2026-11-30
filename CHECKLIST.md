@@ -179,3 +179,17 @@ One line per requirement, organized by spec section. `[x]` means implemented and
 - [x] ↑/↓ wrap, Enter/Tab accept, Esc closes, wheel scrolls, click accepts; closes when the cursor leaves the word [m6]
 - [x] Accept: textEdit, else replace the word with insertText/label; additionalTextEdits; one undo step [m6]
 - [x] Snippets: `$1`, `${1:placeholder}`, `${1|a,b|}`, `$0`; cursor at the first stop with the placeholder selected; Tab to the next stop [m6]
+
+## §11.4 Hover
+- [x] Ctrl+K in edit mode, or the mouse resting on code for 500 ms, opens a hover popup above the line (below if there's no room) [m7]
+- [x] ≤ 60×15, scrollable with the wheel or ↑/↓ while focused (keyboard hover) [m7]
+- [x] Markdown as plain text with fenced code highlighted [m7]
+- [x] Esc or any edit closes it [m7]
+- [x] Mouse resting on a diagnostic shows its message after 400 ms (§11.2) [m7]
+
+## §11.5 Go to definition
+- [x] F12 or Ctrl+click [m7]
+- [x] One result: open the file (even unchanged), select and reveal it in the tree ignoring the filter; target line a third down; cursor at the target; edit mode [m7]
+- [x] Several results: picker popup (`path:line`) with the completion keys [m7]
+- [x] Results outside the repo open read-only [m7]
+- [x] Jump stack: each jump pushes a position; Ctrl+O goes back [m7]

@@ -66,3 +66,10 @@ Choices made where the spec (`docs/spec/main-spec.md`) is silent or ambiguous, p
 - **Snippet stops** shift by the change in document length when you move to the next one (edits inside the current placeholder). Nested placeholders keep only their text.
 - **Docs panel:** markdown is reduced to plain text (headings, `**`, backticks stripped), fenced code is highlighted with the fence's language, and it shows up to 10 lines.
 - **The pseudo-line after a final newline** is never a cursor position (it has no row in the diff); the cursor clamps to the end of the last line unless something is selected.
+
+## Milestone 7
+- **Files outside the repo** (for example the Go module cache) appear in the tree under a synthetic `(outside repo)/` folder, shown as unchanged and read-only. Trying to edit one toasts `outside the repo — read-only`.
+- **Revealing past the filter:** a file opened by go to definition stays visible under `changed only` while it's selected (the tree "pins" it).
+- **Ctrl+K on a diagnostic** shows the full diagnostic at once, then merges it with the LSP hover text when the response arrives.
+- **Mouse hover** closes as soon as the mouse moves to another cell; a keyboard hover closes on cursor moves and edits.
+- **Read-only definition targets** are scrolled into place (a third down) without entering edit mode.
